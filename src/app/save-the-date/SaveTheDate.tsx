@@ -102,7 +102,7 @@ export function SaveTheDate({
   const cls = [s.root, stage !== "envelope" && s.opened, skipped && s.skipped];
   return (
     <div key={run} className={cls.filter(Boolean).join(" ")} style={timelineVars}>
-      <Main onReplay={replay} />
+      <Main started={stage !== "envelope"} onReplay={replay} />
       {/* Covers the card until the doors have arrived over it. */}
       <div className={s.curtain} aria-hidden />
       {stage !== "open" && <Montage />}
@@ -368,8 +368,16 @@ function Montage() {
 
 // ─── Main card ─────────────────────────────────────────────────────────────
 
-function Main({ onReplay }: { onReplay: () => void }) {
+function Main({ started, onReplay }: { started: boolean; onReplay: () => void }) {
   const [revealed, setRevealed] = useState(false);
+
+  // Nobody scratched? Reveal on the music's drop. Counted from the tap, since
+  // the music is synced to that same clock (Main itself is mounted from the start).
+  useEffect(() => {
+    if (!started || revealed) return;
+    const t = setTimeout(() => setRevealed(true), AUTO_REVEAL_AFTER_TAP * 1000);
+    return () => clearTimeout(t);
+  }, [started, revealed]);
 
   return (
     <main className={s.main}>
@@ -815,6 +823,11 @@ const MUSIC_VOLUME = 0.8;
 // Seconds into the track where it swells. Playback starts this far minus
 // T.doorsOpen into the file, so the doors swing open on the swell.
 const MUSIC_PEAK_AT = 16;
+// Seconds into the track where the beat drops back in after a near-silent dip
+// (~33.5–34.5s). The heart auto-reveals here if nobody has scratched it —
+// about 18s after the card appears.
+const MUSIC_DROP_AT = 35;
+const AUTO_REVEAL_AFTER_TAP = MUSIC_DROP_AT - (MUSIC_PEAK_AT - T.doorsOpen);
 
 type Music = { setMuted: (m: boolean) => void; stop: () => void };
 
