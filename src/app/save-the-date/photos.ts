@@ -12,9 +12,7 @@ export const PHOTOS: Photo[] = [
   { src: "/save-the-date/moments/03.jpg", w: 667, h: 1000 },
   { src: "/save-the-date/moments/04.jpg", w: 666, h: 1000 },
   { src: "/save-the-date/moments/05.jpg", w: 1000, h: 667 },
-  { src: "/save-the-date/moments/06.jpg", w: 1000, h: 667 },
   { src: "/save-the-date/moments/07.jpg", w: 1000, h: 667 },
-  { src: "/save-the-date/moments/08.jpg", w: 1000, h: 667 },
   { src: "/save-the-date/moments/09.jpg", w: 750, h: 1000 },
   { src: "/save-the-date/moments/10.jpg", w: 1000, h: 750 },
   { src: "/save-the-date/moments/11.jpg", w: 750, h: 1000 },
@@ -50,7 +48,7 @@ export const PHOTOS: Photo[] = [
 const photo = (n: number) =>
   PHOTOS.find((p) => p.src.endsWith(`/${String(n).padStart(2, "0")}.jpg`))!;
 
-// The fly-through after the envelope: 16 of the 36, so the intro keeps its length
+// The fly-through after the envelope: 16 of the 34, so the intro keeps its length
 // (and stays in step with the music). Mostly the journey, with two proposal shots
 // mixed in, ending on the ring — then the palace doors arrive as the final frame.
 export const MONTAGE: Photo[] = [9, 10, 13, 16, 19, 1, 21, 23, 25, 28, 5, 29, 33, 36, 39, 3].map(
@@ -60,6 +58,6 @@ export const MONTAGE: Photo[] = [9, 10, 13, 16, 19, 1, 21, 23, 25, 28, 5, 29, 33
 // Our moments: every photo, mixed — a proposal shot about every fifth tile, and
 // the journey spread out so neighbours come from different years.
 export const GALLERY: Photo[] = [
-  9, 21, 33, 14, 3, 26, 38, 19, 31, 6, 12, 24, 36, 1, 29, 10, 22, 34, 8, 15, 27, 39, 20, 4, 32, 13,
+  9, 21, 33, 14, 3, 26, 38, 19, 31, 12, 24, 36, 1, 29, 10, 22, 34, 15, 27, 39, 20, 4, 32, 13,
   25, 37, 7, 11, 23, 2, 35, 16, 28, 5,
 ].map(photo);
