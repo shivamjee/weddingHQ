@@ -299,6 +299,21 @@ Currently registered redirect URIs: `https://wedding-hq-ten.vercel.app/__/auth/h
 `http://localhost:3000/__/auth/handler`. Currently authorised domains include
 `wedding-hq-ten.vercel.app` (plus Firebase's defaults + `localhost`).
 
+### Second domain: `swara-weds-shivam.vercel.app` — Save the Date ONLY
+Added in Vercel (free `*.vercel.app` alias, same project, same deployment) purely so guests get
+a nicer link: **`https://swara-weds-shivam.vercel.app/save-the-date`**. The family app stays on
+`wedding-hq-ten.vercel.app`.
+
+- **Only checklist step 1 was done.** Steps 2–3 (Firebase Authorised domains, OAuth redirect URI)
+  were **deliberately skipped**: `/save-the-date` is public and has no sign-in, so it needs neither.
+- **Consequence:** the new domain serves the *whole* app, but Google sign-in **fails there**
+  (`auth/unauthorized-domain`). Harmless — data is gated by Firestore rules, not the hostname, and
+  the save-the-date page has no route into the app for guests.
+- **To use this domain for the real app later:** do steps 2–4 of the checklist above for
+  `swara-weds-shivam.vercel.app`. No code change needed.
+- `src/app/save-the-date/page.tsx`'s `metadataBase` points at this domain (link previews). If the
+  domain is ever removed, point it back at `wedding-hq-ten.vercel.app`.
+
 ### Google sign-in on plain `npm run dev` (localhost, HTTP) does not work
 Confirmed in the installed SDK (`@firebase/auth` 1.13.3, `getHandlerBase()`): the popup/redirect
 auth widget URL is *always* built as `https://${authDomain}/__/auth/handler` — there is no
