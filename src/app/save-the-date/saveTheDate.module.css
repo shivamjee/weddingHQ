@@ -439,9 +439,9 @@
   position: absolute;
   z-index: 5;
   /* Fingertip (8,2 in the 24-unit icon) on the seal. */
-  left: calc(50% - 5%);
+  left: calc(50% - 2.5%);
   top: 82%;
-  width: 21%;
+  width: 11%;
   overflow: visible;
   transform-origin: 33% 8%;
   pointer-events: none;
@@ -452,7 +452,7 @@
     tapping 1.3s var(--t-tap-here) ease-in-out infinite;
 }
 .tapHand path {
-  fill: #fffaf0;
+  fill: #f6e6bd;
   stroke: var(--base-800);
   stroke-width: 1.1;
   stroke-linecap: round;
@@ -468,7 +468,7 @@
   width: max-content;
   padding: 0.25rem 1.2rem 0.35rem;
   border-radius: 999px;
-  background: var(--ivory);
+  background: var(--gold);
   color: var(--base-800);
   font-size: 1.2rem;
   font-weight: 600;
@@ -648,7 +648,7 @@
   animation: nudge 2s ease-in-out infinite;
 }
 
-/* Nobody scrolled: the same link, now a big bouncing pill with photos on it.
+/* Nobody scrolled: the same link, now a bouncing gold pill with photos on it.
    Fixed, so it's on screen even if a short phone pushed the slot below the fold. */
 .opened .photosHint {
   position: fixed;
@@ -656,15 +656,15 @@
   left: 50%;
   bottom: max(0.4rem, env(safe-area-inset-bottom));
   flex-direction: row;
-  gap: 0.6rem;
+  gap: 0.5rem;
   width: max-content;
-  min-height: 54px;
-  padding: 0 1.1rem 0 0.8rem;
+  min-height: 44px;
+  padding: 0 0.8rem 0 0.6rem;
   border-radius: 999px;
-  background: var(--ivory);
+  background: var(--gold);
   color: var(--base-800);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
-  font-size: 1.2rem;
+  font-size: 1.02rem;
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
@@ -674,24 +674,24 @@
     bounce 1.5s ease-in-out infinite;
 }
 .photosHint svg {
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
   stroke-width: 2;
 }
 .photoFan {
   display: flex;
 }
 .photoFan img {
-  width: 34px;
-  height: 42px;
+  width: 24px;
+  height: 30px;
   object-fit: cover;
-  border: 2px solid #fff;
+  border: 1.5px solid var(--ivory);
   border-radius: 3px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
   rotate: -8deg;
 }
 .photoFan img + img {
-  margin-left: -14px;
+  margin-left: -10px;
   rotate: 2deg;
 }
 .photoFan img + img + img {

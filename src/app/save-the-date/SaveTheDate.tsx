@@ -460,7 +460,7 @@ function Main({
     };
   }, [started, date]);
 
-  // Date's in and they haven't scrolled: turn "Our moments" into a big pointer
+  // Date's in and they haven't scrolled: turn "Our moments" into a gold pointer
   // to the photos. Gone for good at the first scroll.
   const [photosHint, setPhotosHint] = useState(false);
   useEffect(() => {
@@ -556,7 +556,7 @@ function Main({
                 ))}
               </span>
             )}
-            {photosHint ? "See our photos" : "Our moments"}
+            {photosHint ? "See our moments" : "Our moments"}
             <svg
               viewBox="0 0 24 24"
               width="16"
