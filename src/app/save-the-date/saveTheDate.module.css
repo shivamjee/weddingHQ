@@ -949,6 +949,15 @@
   animation: heartbeat 1.6s ease-in-out 0.2s 2;
 }
 
+.heartAgain {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* "This is next": the covered heart beats and sends out gold outlines. */
 .opened .heartWaiting {
   animation: throb 1.6s calc(var(--t-content) + var(--pulse-after)) ease-in-out infinite;

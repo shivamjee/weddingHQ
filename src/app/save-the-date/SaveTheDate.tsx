@@ -515,7 +515,12 @@ function Main({
             {/* Centred in whatever height the arch leaves, so a tall phone gets
                 even space above and below rather than a gap at the bottom. */}
             <div className={s.revealGroup}>
-              <ScratchHeart ref={heart} date={date} onReveal={reveal} />
+              <ScratchHeart
+                ref={heart}
+                date={date}
+                onReveal={reveal}
+                onShowAgain={() => setDate("showing")}
+              />
               {/* Fixed height so swapping the link for the countdown doesn't shift the heart. */}
               <div className={s.panelSlot}>
                 {date === "hidden" && (
@@ -675,10 +680,12 @@ function ScratchHeart({
   ref,
   date,
   onReveal,
+  onShowAgain,
 }: {
   ref: RefObject<HTMLDivElement | null>;
   date: "hidden" | "showing" | "settled";
   onReveal: () => void;
+  onShowAgain: () => void;
 }) {
   // Pulses to say "this is next" until they touch it.
   const [touched, setTouched] = useState(false);
@@ -806,6 +813,15 @@ function ScratchHeart({
         />
       </div>
       <HeartLine />
+      {/* Once the date is in, tapping the heart plays the full-screen reveal again. */}
+      {date === "settled" && (
+        <button
+          type="button"
+          className={s.heartAgain}
+          onClick={onShowAgain}
+          aria-label="Show the date full screen again"
+        />
+      )}
     </div>
   );
 }
