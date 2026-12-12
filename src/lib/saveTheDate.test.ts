@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { WEDDING, countdown, googleCalendarUrl } from "./saveTheDate";
+import { namesForLink } from "@/app/save-the-date/versions";
+import {
+  SHIVAM_FIRST,
+  SWARA_FIRST,
+  SWARA_FIRST_ID,
+  WEDDING,
+  countdown,
+  googleCalendarUrl,
+  icsFile,
+} from "./saveTheDate";
 
 describe("countdown", () => {
   it("splits the remaining time into d/h/m/s", () => {
@@ -15,8 +24,22 @@ describe("countdown", () => {
 
 describe("googleCalendarUrl", () => {
   it("is an all-day event on 8 Dec 2027", () => {
-    const url = new URL(googleCalendarUrl());
+    const url = new URL(googleCalendarUrl(SWARA_FIRST));
     expect(url.searchParams.get("action")).toBe("TEMPLATE");
     expect(url.searchParams.get("dates")).toBe("20271208/20271209");
+  });
+});
+
+describe("the two versions", () => {
+  it("serves Swara first on the link the app opens, and nothing on a guessed id", () => {
+    expect(namesForLink(SWARA_FIRST_ID)).toBe(SWARA_FIRST);
+    expect(namesForLink("shivam")).toBeUndefined();
+  });
+
+  it("puts the names in the same order in both calendars", () => {
+    expect(icsFile(SHIVAM_FIRST)).toContain("SUMMARY:Shivam & Swara — Wedding\r\n");
+    expect(new URL(googleCalendarUrl(SHIVAM_FIRST)).searchParams.get("text")).toBe(
+      "Shivam & Swara — Wedding",
+    );
   });
 });

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { SignInButton } from "./SignInButton";
 import { readLastTenantName } from "@/lib/tenants/lastTenant";
-import { SAVE_THE_DATE_FROM_APP, WEDDING } from "@/lib/saveTheDate";
+import { SAVE_THE_DATE_FROM_APP, SWARA_FIRST } from "@/lib/saveTheDate";
 
 // The signed-out landing screen. Not a marketing page — one job: make it
 // unmistakable you're in the right place, then get you signed in in one tap.
@@ -54,7 +54,7 @@ export function Landing() {
       >
         <span className="font-serif italic">Save the Date</span>
         <span className="text-stone-400">·</span>
-        <span>{WEDDING.shortNames}</span>
+        <span>{SWARA_FIRST.shortNames}</span>
         <span aria-hidden>&rsaquo;</span>
       </Link>
     </main>

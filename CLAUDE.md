@@ -267,8 +267,9 @@ code — read this before changing anything host-related.
   [AI Studio](https://aistudio.google.com/apikey) — no card, no billing account, and **not** a
   Google Cloud/Blaze thing. Unset ⇒ the "Add with AI" button is hidden and everything else works
   identically. `GEMINI_MODEL` optionally overrides the model id when Google retires one.
-- **Server code:** exactly one route handler, `src/app/api/ai/compare/route.ts`, on Vercel Hobby.
-  It reads and writes **nothing** in Firestore — it returns a suggestion and the client performs
+- **Server code:** two route handlers on Vercel Hobby. `src/app/save-the-date/[id]/calendar/` serves
+  the Save the Date `.ics` (public, static text). `src/app/api/ai/compare/route.ts` is the AI one:
+  it reads and writes **nothing** in Firestore — it returns a suggestion and the client performs
   the write — so it adds no rules surface. Everything else is still pure client + Firestore rules.
 - **Owner account:** `shivamjee@rocketmail.com` — global admin (`users/{uid}.isAdmin = true`) and
   `role: "couple"`, `side: "a"` in the `shivam-swara` tenant.
@@ -301,7 +302,7 @@ Currently registered redirect URIs: `https://wedding-hq-ten.vercel.app/__/auth/h
 
 ### Second domain: `swara-weds-shivam.vercel.app` — Save the Date ONLY
 Added in Vercel (free `*.vercel.app` alias, same project, same deployment) purely so guests get
-a nicer link: **`https://swara-weds-shivam.vercel.app/save-the-date`**. The family app stays on
+a nicer link: **`https://swara-weds-shivam.vercel.app/save-the-date/{id}`**. The family app stays on
 `wedding-hq-ten.vercel.app`.
 
 - **Only checklist step 1 was done.** Steps 2–3 (Firebase Authorised domains, OAuth redirect URI)
@@ -311,8 +312,15 @@ a nicer link: **`https://swara-weds-shivam.vercel.app/save-the-date`**. The fami
   the save-the-date page has no route into the app for guests.
 - **To use this domain for the real app later:** do steps 2–4 of the checklist above for
   `swara-weds-shivam.vercel.app`. No code change needed.
-- `src/app/save-the-date/page.tsx`'s `metadataBase` points at this domain (link previews). If the
+- `src/app/save-the-date/[id]/page.tsx`'s `metadataBase` points at this domain (link previews). If the
   domain is ever removed, point it back at `wedding-hq-ten.vercel.app`.
+
+### Save the Date: two versions, one page
+`/save-the-date/{id}` picks whose name comes first; everything else is shared code
+(`src/app/save-the-date/[id]/page.tsx` → `SaveTheDate.tsx`, names passed as a prop). The ids are
+in `src/app/save-the-date/versions.ts`, which is `server-only` so that one version's page never
+reveals the other's link. Plain `/save-the-date` is a 404 on purpose. Landing and Home open the
+Swara-first version.
 
 ### Google sign-in on plain `npm run dev` (localhost, HTTP) does not work
 Confirmed in the installed SDK (`@firebase/auth` 1.13.3, `getHandlerBase()`): the popup/redirect

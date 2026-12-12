@@ -1,4 +1,4 @@
-// Public Save the Date (/save-the-date). Pure helpers, no Firestore.
+// Public Save the Date (/save-the-date/{id}). Pure helpers, no Firestore.
 //
 // The names and date are hardcoded HERE on purpose — a deliberate exception to
 // CLAUDE.md's "never hardcode a person's name, read the tenant doc" rule. This
@@ -8,10 +8,6 @@
 export const WEDDING = {
   // The one tenant this card belongs to — Home links to it only there.
   tenantId: "shivam-swara",
-  // Display order on the card (bride first) — not tenant sides a/b.
-  partnerA: "Swara Singh",
-  partnerB: "Shivam Jee",
-  shortNames: "Swara & Shivam",
   // Midnight IST on the wedding day — the countdown target. Time of day isn't
   // fixed yet, so the calendar entry is an all-day event.
   startsAt: new Date("2027-12-08T00:00:00+05:30"),
@@ -22,6 +18,22 @@ export const WEDDING = {
   calEnd: "20271209",
   details: "Save the date! Formal invitation and details to follow.",
 } as const;
+
+// The card exists in two versions that differ ONLY in whose name comes first.
+// Everything on the page that shows a name reads it from here, so there is one
+// page and one set of code. Which link gets which: save-the-date/versions.ts.
+export type CardNames = { partnerA: string; partnerB: string; shortNames: string };
+
+export const SWARA_FIRST: CardNames = {
+  partnerA: "Swara Singh",
+  partnerB: "Shivam Jee",
+  shortNames: "Swara & Shivam",
+};
+export const SHIVAM_FIRST: CardNames = {
+  partnerA: SWARA_FIRST.partnerB,
+  partnerB: SWARA_FIRST.partnerA,
+  shortNames: "Shivam & Swara",
+};
 
 export type Countdown = { days: number; hours: number; minutes: number; seconds: number };
 
@@ -35,21 +47,43 @@ export function countdown(now: Date, target: Date = WEDDING.startsAt): Countdown
   };
 }
 
-export function googleCalendarUrl(): string {
+export function googleCalendarUrl(names: CardNames): string {
   const params = new URLSearchParams({
     action: "TEMPLATE",
-    text: `${WEDDING.shortNames} — Wedding`,
+    text: `${names.shortNames} — Wedding`,
     dates: `${WEDDING.calStart}/${WEDDING.calEnd}`,
     details: WEDDING.details,
   });
   return `https://calendar.google.com/calendar/render?${params}`;
 }
 
-// Static file in public/ — iOS Safari opens a .ics link straight into
-// "Add to Calendar"; macOS/Outlook open it in their calendar app.
-export const ICS_PATH = "/save-the-date/shivam-swara.ics";
+// Served by save-the-date/[id]/calendar — iOS Safari opens a .ics link straight into
+// "Add to Calendar"; macOS/Outlook open it in their calendar app. The UID is the
+// same for both versions, so a guest with both links gets one event.
+export function icsFile(names: CardNames): string {
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//weddingHQ//Save the Date//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    "UID:shivam-swara-wedding-20271208@weddinghq",
+    "DTSTAMP:20261031T000000Z",
+    `DTSTART;VALUE=DATE:${WEDDING.calStart}`,
+    `DTEND;VALUE=DATE:${WEDDING.calEnd}`,
+    `SUMMARY:${names.shortNames} — Wedding`,
+    `DESCRIPTION:${WEDDING.details}`,
+    "TRANSP:TRANSPARENT",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+}
 
-export const SAVE_THE_DATE_PATH = "/save-the-date";
+// The app's own buttons open the Swara-first version. The other id lives only in
+// save-the-date/versions.ts: this file is sent to the browser, that one isn't.
+export const SWARA_FIRST_ID = "neds5v8u75";
 // Links from inside the app add this, so the page shows a small way back —
 // an installed iPhone PWA has no browser back button. The shareable link stays clean.
-export const SAVE_THE_DATE_FROM_APP = `${SAVE_THE_DATE_PATH}?from=app`;
+export const SAVE_THE_DATE_FROM_APP = `/save-the-date/${SWARA_FIRST_ID}?from=app`;

@@ -1,8 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ICS_PATH, WEDDING, countdown, googleCalendarUrl, type Countdown } from "@/lib/saveTheDate";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type RefObject,
+} from "react";
+import {
+  WEDDING,
+  countdown,
+  googleCalendarUrl,
+  type CardNames,
+  type Countdown,
+} from "@/lib/saveTheDate";
 import { GALLERY, MONTAGE } from "./photos";
 import s from "./saveTheDate.module.css";
 
@@ -28,7 +42,16 @@ const T = {
   done: 11.4, // montage unmounts, page scroll unlocks
 };
 
+// Nudges for guests who aren't sure what to do next, in seconds.
+const PULSE_AFTER = 5; // the seal, then later the heart, starts pulsing
+const TAP_HERE_AFTER = 10; // envelope still sealed: a hand taps the seal
+const DATE_SHOW = 7.5; // the date alone on screen, before it shrinks into the heart
+const PHOTOS_HINT_AFTER = 6; // date is in and nobody has scrolled: point at the photos
+
 const timelineVars = {
+  "--pulse-after": `${PULSE_AFTER}s`,
+  "--t-tap-here": `${TAP_HERE_AFTER}s`,
+  "--date-show": `${DATE_SHOW}s`,
   "--t-env-zoom": `${T.envelopeZoom}s`,
   "--t-doors-in": `${T.doorsIn}s`,
   "--t-doors-open": `${T.doorsOpen}s`,
@@ -36,9 +59,26 @@ const timelineVars = {
   "--t-content": `${T.content}s`,
 } as CSSProperties;
 
+// Freezes page scrolling while `locked`.
+function useScrollLock(locked: boolean) {
+  useEffect(() => {
+    if (!locked) return;
+    const html = document.documentElement;
+    html.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = "";
+    };
+  }, [locked]);
+}
+
 export function SaveTheDate({
+  names,
+  icsPath,
   fromApp = false,
 }: {
+  /** The only thing that differs between the two versions of the card. */
+  names: CardNames;
+  icsPath: string;
   /** Opened from inside weddingHQ (`?from=app`): show a small way back.
    *  Guests arriving from a shared link never see it. */
   fromApp?: boolean;
@@ -55,19 +95,12 @@ export function SaveTheDate({
   useEffect(() => () => music.current?.stop(), []);
 
   // No scrolling down into the gallery until the intro has played.
-  useEffect(() => {
-    if (stage === "open") return;
-    const html = document.documentElement;
-    html.style.overflow = "hidden";
-    return () => {
-      html.style.overflow = "";
-    };
-  }, [stage]);
+  useScrollLock(stage !== "open");
 
   function open() {
     if (stage !== "envelope") return;
     // Audio must start inside the tap itself or iOS keeps it silent.
-    music.current ??= startMusic(MUSIC_PEAK_AT - T.doorsOpen);
+    music.current ??= startMusic(MUSIC_PEAK_AT - T.doorsOpen, () => setMuted(true));
     window.scrollTo(0, 0);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return skip();
     setStage("intro");
@@ -102,12 +135,12 @@ export function SaveTheDate({
   const cls = [s.root, stage !== "envelope" && s.opened, skipped && s.skipped];
   return (
     <div key={run} className={cls.filter(Boolean).join(" ")} style={timelineVars}>
-      <Main started={stage !== "envelope"} onReplay={replay} />
+      <Main names={names} icsPath={icsPath} started={stage !== "envelope"} onReplay={replay} />
       {/* Covers the card until the doors have arrived over it. */}
       <div className={s.curtain} aria-hidden />
       {stage !== "open" && <Montage />}
       <Doors />
-      {stage !== "open" && <Envelope opening={stage === "intro"} onOpen={open} />}
+      {stage !== "open" && <Envelope names={names} opening={stage === "intro"} onOpen={open} />}
       {stage === "intro" && (
         <button type="button" className={s.skip} onClick={skip}>
           Skip
@@ -175,14 +208,24 @@ function ReplayIcon() {
 
 // ─── Envelope ──────────────────────────────────────────────────────────────
 
-function Envelope({ opening, onOpen }: { opening: boolean; onOpen: () => void }) {
+function Envelope({
+  names,
+  opening,
+  onOpen,
+}: {
+  names: CardNames;
+  opening: boolean;
+  onOpen: () => void;
+}) {
   return (
-    <div className={`${s.envelopeStage} ${opening ? s.opening : ""}`}>
+    // A tap anywhere opens it, so nobody has to hit the seal exactly. The seal
+    // stays the real <button> (keyboard, screen readers); its click bubbles here.
+    <div className={`${s.envelopeStage} ${opening ? s.opening : ""}`} onClick={onOpen}>
       <div className={s.envelope}>
         {/* The card tucked inside — rises out once the flap is open. */}
         <div className={s.card}>
           <p className={s.cardEyebrow}>Save the Date</p>
-          <p className={s.cardNames}>{WEDDING.shortNames}</p>
+          <p className={s.cardNames}>{names.shortNames}</p>
         </div>
         <div className={s.pocket} />
         <div className={s.flap}>
@@ -193,7 +236,7 @@ function Envelope({ opening, onOpen }: { opening: boolean; onOpen: () => void })
             <span className={s.monoAmp}>&amp;</span>
             <span>S</span>
           </div>
-          <p className={s.flapNames}>{WEDDING.shortNames}</p>
+          <p className={s.flapNames}>{names.shortNames}</p>
           <Divider />
           <svg className={s.lace} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
             <path
@@ -208,16 +251,30 @@ function Envelope({ opening, onOpen }: { opening: boolean; onOpen: () => void })
             />
           </svg>
         </div>
-        <button type="button" className={s.seal} onClick={onOpen} aria-label="Open the envelope">
-          <Seal />
+        <button type="button" className={s.seal} aria-label="Open the envelope">
+          <Seal names={names} />
         </button>
         <p className={s.tapHint}>Tap the seal to open</p>
+        {/* Fades in after TAP_HERE_AFTER seconds, in place of the line above. */}
+        <TapHand />
+        <p className={s.tapHere} aria-hidden>
+          Tap here
+        </p>
       </div>
     </div>
   );
 }
 
-function Seal() {
+function TapHand() {
+  return (
+    <svg className={s.tapHand} viewBox="0 0 24 24" aria-hidden>
+      <path d="M6 14V4a2 2 0 0 1 4 0v5a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v1a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82z" />
+      <path d="M10 9v2.5M14 10v1.5M18 11v1" />
+    </svg>
+  );
+}
+
+function Seal({ names }: { names: CardNames }) {
   return (
     <svg viewBox="0 0 100 100" className={s.sealSvg} aria-hidden>
       <defs>
@@ -226,7 +283,7 @@ function Seal() {
       <circle cx="50" cy="50" r="40" className={s.sealInner} />
       <text className={s.sealRingText}>
         <textPath href="#sealRing" startOffset="0" textLength="203" lengthAdjust="spacing">
-          SAVE THE DATE · SWARA & SHIVAM ·
+          {`SAVE THE DATE · ${names.shortNames.toUpperCase()} ·`}
         </textPath>
       </text>
       <text x="50" y="59" textAnchor="middle" className={s.sealMono}>
@@ -368,16 +425,65 @@ function Montage() {
 
 // ─── Main card ─────────────────────────────────────────────────────────────
 
-function Main({ started, onReplay }: { started: boolean; onReplay: () => void }) {
-  const [revealed, setRevealed] = useState(false);
+function Main({
+  names,
+  icsPath,
+  started,
+  onReplay,
+}: {
+  names: CardNames;
+  icsPath: string;
+  started: boolean;
+  onReplay: () => void;
+}) {
+  // hidden → showing (the date alone, full screen) → settled (date in the heart).
+  const [date, setDate] = useState<"hidden" | "showing" | "settled">("hidden");
+  const heart = useRef<HTMLDivElement>(null);
+  const reveal = () => setDate((d) => (d === "hidden" ? "showing" : d));
+  useScrollLock(date === "showing");
 
   // Nobody scratched? Reveal on the music's drop. Counted from the tap, since
   // the music is synced to that same clock (Main itself is mounted from the start).
+  // If they're already down among the photos, wait until they come back up.
   useEffect(() => {
-    if (!started || revealed) return;
-    const t = setTimeout(() => setRevealed(true), AUTO_REVEAL_AFTER_TAP * 1000);
-    return () => clearTimeout(t);
-  }, [started, revealed]);
+    if (!started || date !== "hidden") return;
+    const revealIfAtTop = () => {
+      if (window.scrollY < window.innerHeight / 4) reveal();
+    };
+    const t = setTimeout(() => {
+      window.addEventListener("scroll", revealIfAtTop, { passive: true });
+      revealIfAtTop();
+    }, AUTO_REVEAL_AFTER_TAP * 1000);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("scroll", revealIfAtTop);
+    };
+  }, [started, date]);
+
+  // Date's in and they haven't scrolled: turn "Our moments" into a big pointer
+  // to the photos. Gone for good at the first scroll.
+  const [photosHint, setPhotosHint] = useState(false);
+  useEffect(() => {
+    if (date !== "settled") return;
+    const t = setTimeout(() => {
+      if (window.scrollY < 40) setPhotosHint(true);
+    }, PHOTOS_HINT_AFTER * 1000);
+    const onScroll = () => {
+      if (window.scrollY < 40) return;
+      clearTimeout(t);
+      setPhotosHint(false);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [date]);
+
+  function toPhotos(e: MouseEvent) {
+    e.preventDefault();
+    document.getElementById("moments")?.scrollIntoView({ behavior: "smooth" });
+  }
 
   return (
     <main className={s.main}>
@@ -400,26 +506,27 @@ function Main({ started, onReplay }: { started: boolean; onReplay: () => void })
           <div className={s.archContent}>
             <p className={s.eyebrow}>Save the Date</p>
             <h1 className={s.names}>
-              <span>{WEDDING.partnerA}</span>
+              <span>{names.partnerA}</span>
               <span className={s.amp}>&amp;</span>
-              <span>{WEDDING.partnerB}</span>
+              <span>{names.partnerB}</span>
             </h1>
             <p className={s.subline}>are getting married</p>
             <Divider />
             {/* Centred in whatever height the arch leaves, so a tall phone gets
                 even space above and below rather than a gap at the bottom. */}
             <div className={s.revealGroup}>
-              <ScratchHeart revealed={revealed} onReveal={() => setRevealed(true)} />
+              <ScratchHeart ref={heart} date={date} onReveal={reveal} />
               {/* Fixed height so swapping the link for the countdown doesn't shift the heart. */}
               <div className={s.panelSlot}>
-                {revealed ? (
+                {date === "hidden" && (
+                  <button type="button" className={s.revealLink} onClick={reveal}>
+                    or tap to reveal
+                  </button>
+                )}
+                {date === "settled" && (
                   <div className={s.panel}>
                     <Timer />
                   </div>
-                ) : (
-                  <button type="button" className={s.revealLink} onClick={() => setRevealed(true)}>
-                    or tap to reveal
-                  </button>
                 )}
               </div>
             </div>
@@ -427,24 +534,41 @@ function Main({ started, onReplay }: { started: boolean; onReplay: () => void })
         </div>
         {/* Just below the arch, not inside it — inside, it sat on the plinth line.
             The slot is always there so revealing doesn't shift the arch. */}
-        <div className={s.calSlot}>{revealed && <CalendarButton />}</div>
-        <a href="#moments" className={s.moreHint}>
-          Our moments
-          <svg
-            viewBox="0 0 24 24"
-            width="16"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            aria-hidden
+        <div className={s.calSlot}>
+          {date === "settled" && <CalendarButton names={names} icsPath={icsPath} />}
+        </div>
+        <div className={s.moreSlot}>
+          <a
+            href="#moments"
+            className={`${s.moreHint} ${photosHint ? s.photosHint : ""}`}
+            onClick={toPhotos}
           >
-            <path d="M6 9l6 6 6-6" />
-          </svg>
-        </a>
+            {photosHint && (
+              <span className={s.photoFan} aria-hidden>
+                {GALLERY.slice(0, 3).map((p) => (
+                  // eslint-disable-next-line @next/next/no-img-element -- plain static files
+                  <img key={p.src} src={p.src} alt="" />
+                ))}
+              </span>
+            )}
+            {photosHint ? "See our photos" : "Our moments"}
+            <svg
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              aria-hidden
+            >
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </a>
+        </div>
       </section>
 
       <Gallery onReplay={onReplay} />
+      {date === "showing" && <DateShow heart={heart} onDone={() => setDate("settled")} />}
     </main>
   );
 }
@@ -488,7 +612,76 @@ const HEART_MASK = `url("data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 90'><path d='${HEART}'/></svg>`,
 )}")`;
 
-function ScratchHeart({ revealed, onReveal }: { revealed: boolean; onReveal: () => void }) {
+function HeartDate() {
+  return (
+    <div className={s.heartDate}>
+      <span className={s.weekday}>{WEDDING.weekdayLabel}</span>
+      <span className={s.dateDay}>8 December</span>
+      <span className={s.dateYear}>2027</span>
+    </div>
+  );
+}
+
+// The reveal: the heart grows out of the card until the date and countdown are
+// all there is on screen, then shrinks back into place. It's the same heart
+// drawn larger (every size inside is a fraction of --w), so it lands exactly.
+function DateShow({
+  heart,
+  onDone,
+}: {
+  heart: RefObject<HTMLDivElement | null>;
+  onDone: () => void;
+}) {
+  const big = useRef<HTMLDivElement>(null);
+
+  // Where the small heart sits relative to the big one, for the CSS animation.
+  // offset* rather than a rect for the big one: those ignore the animation itself.
+  useLayoutEffect(() => {
+    const el = big.current;
+    const small = heart.current;
+    if (!el || !small) return;
+    const to = small.getBoundingClientRect();
+    const x = to.left + to.width / 2 - (el.offsetLeft + el.offsetWidth / 2);
+    const y = to.top + to.height / 2 - (el.offsetTop + el.offsetHeight / 2);
+    const scale = small.offsetWidth / el.offsetWidth;
+    el.style.setProperty("--in-card", `translate(${x}px, ${y}px) scale(${scale})`);
+  }, [heart]);
+
+  return (
+    // Hidden from screen readers: the card underneath says the same thing.
+    <div className={s.dateShow} onClick={onDone} aria-hidden>
+      <div ref={big} className={`${s.heart} ${s.heartBig}`} onAnimationEnd={onDone}>
+        <div className={s.heartFill} style={{ maskImage: HEART_MASK, WebkitMaskImage: HEART_MASK }}>
+          <HeartDate />
+        </div>
+        <HeartLine />
+      </div>
+      <div className={s.dateShowTimer}>
+        <Timer />
+      </div>
+    </div>
+  );
+}
+
+function HeartLine({ className = "" }: { className?: string }) {
+  return (
+    <svg className={`${s.heartLine} ${className}`} viewBox="-2 -2 104 94" aria-hidden>
+      <path d={HEART} />
+    </svg>
+  );
+}
+
+function ScratchHeart({
+  ref,
+  date,
+  onReveal,
+}: {
+  ref: RefObject<HTMLDivElement | null>;
+  date: "hidden" | "showing" | "settled";
+  onReveal: () => void;
+}) {
+  // Pulses to say "this is next" until they touch it.
+  const [touched, setTouched] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   // Ref, not an effect dependency — re-running the effect would repaint the cover.
   const onRevealRef = useRef(onReveal);
@@ -591,22 +784,28 @@ function ScratchHeart({ revealed, onReveal }: { revealed: boolean; onReveal: () 
   }, []);
 
   return (
-    <div className={`${s.heart} ${revealed ? s.heartRevealed : ""}`}>
+    <div
+      ref={ref}
+      className={[
+        s.heart,
+        date === "hidden" && !touched && s.heartWaiting,
+        date === "settled" && s.heartRevealed,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      onPointerDown={() => setTouched(true)}
+    >
+      <HeartLine className={s.heartRing} />
+      <HeartLine className={s.heartRing} />
       <div className={s.heartFill} style={{ maskImage: HEART_MASK, WebkitMaskImage: HEART_MASK }}>
-        <div className={s.heartDate} aria-live="polite">
-          <span className={s.weekday}>{WEDDING.weekdayLabel}</span>
-          <span className={s.dateDay}>8 December</span>
-          <span className={s.dateYear}>2027</span>
-        </div>
+        <HeartDate />
         <canvas
           ref={canvas}
-          className={`${s.scratchCanvas} ${revealed ? s.scratchGone : ""}`}
+          className={`${s.scratchCanvas} ${date === "hidden" ? "" : s.scratchGone}`}
           aria-hidden
         />
       </div>
-      <svg className={s.heartLine} viewBox="-2 -2 104 94" aria-hidden>
-        <path d={HEART} />
-      </svg>
+      <HeartLine />
     </div>
   );
 }
@@ -623,14 +822,7 @@ function Gallery({ onReplay }: { onReplay: () => void }) {
   const [viewing, setViewing] = useState(false);
 
   // A <dialog> doesn't stop the page behind it scrolling on iOS.
-  useEffect(() => {
-    if (!viewing) return;
-    const html = document.documentElement;
-    html.style.overflow = "hidden";
-    return () => {
-      html.style.overflow = "";
-    };
-  }, [viewing]);
+  useScrollLock(viewing);
 
   function show(i: number) {
     dialog.current?.showModal();
@@ -754,7 +946,7 @@ function Timer() {
   );
 }
 
-function CalendarButton() {
+function CalendarButton({ names, icsPath }: { names: CardNames; icsPath: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className={s.cal}>
@@ -769,12 +961,12 @@ function CalendarButton() {
       </button>
       {open && (
         <div className={s.calMenu} role="menu">
-          <a role="menuitem" href={ICS_PATH} onClick={() => setOpen(false)}>
+          <a role="menuitem" href={icsPath} onClick={() => setOpen(false)}>
             Apple Calendar
           </a>
           <a
             role="menuitem"
-            href={googleCalendarUrl()}
+            href={googleCalendarUrl(names)}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => setOpen(false)}
@@ -812,14 +1004,15 @@ function SpeakerIcon({ muted }: { muted: boolean }) {
 
 // ─── Music ─────────────────────────────────────────────────────────────────
 // A royalty-free track (Pixabay licence: free, no attribution required) served
-// from public/. Loops, fades in over 3s. iOS ignores HTMLAudioElement.volume,
+// from public/. Plays MUSIC_PLAYS times, fades in over 3s. iOS ignores HTMLAudioElement.volume,
 // so the fade goes through a Web Audio gain node. If the file is missing or
 // playback is refused, the page simply stays silent.
 
-// First 1:10 of the track (fade-out at the end so the loop restarts cleanly),
+// First 1:10 of the track (fade-out at the end so the second play starts cleanly),
 // AAC at 96 kbps (~850 KB) — re-encoded from the 256 kbps MP3 download.
 const MUSIC_SRC = "/save-the-date/music.m4a";
 const MUSIC_VOLUME = 0.8;
+const MUSIC_PLAYS = 2; // then it stops, about 2¼ minutes after the tap
 // Seconds into the track where it swells. Playback starts this far minus
 // T.doorsOpen into the file, so the doors swing open on the swell.
 const MUSIC_PEAK_AT = 16;
@@ -831,9 +1024,8 @@ const AUTO_REVEAL_AFTER_TAP = MUSIC_DROP_AT - (MUSIC_PEAK_AT - T.doorsOpen);
 
 type Music = { setMuted: (m: boolean) => void; stop: () => void };
 
-function startMusic(offsetSeconds: number): Music {
+function startMusic(offsetSeconds: number, onFinished: () => void): Music {
   const el = new Audio(MUSIC_SRC);
-  el.loop = true;
   // Seek once the file's length is known, adding however long loading took,
   // so the music stays in step with the animation clock started by the tap.
   const tappedAt = performance.now();
@@ -858,6 +1050,18 @@ function startMusic(offsetSeconds: number): Music {
   el.play().catch(() => {});
 
   let muted = false;
+  let played = 0;
+  el.addEventListener("ended", () => {
+    if (++played < MUSIC_PLAYS) {
+      el.play().catch(() => {}); // restarts from the beginning
+      return;
+    }
+    // Finished counts as muted, so switching apps and back doesn't restart it.
+    // The speaker button then plays it all again.
+    played = 0;
+    muted = true;
+    onFinished();
+  });
   const onVis = () => {
     if (document.hidden) el.pause();
     else if (!muted) el.play().catch(() => {});
