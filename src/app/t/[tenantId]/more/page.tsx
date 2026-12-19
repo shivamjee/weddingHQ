@@ -17,6 +17,7 @@ import { useConfig } from "@/lib/tenants/ConfigProvider";
 import { membershipDoc, membershipsCol } from "@/lib/paths";
 import { ChipRow, Field, FormMessage, PrimaryButton, TextInput } from "@/components/ui/form";
 import type { MembershipWithId, Role, Side } from "@/types";
+import { ConnectionCheck } from "@/components/ConnectionCheck";
 
 // "More" — for now, the people in this wedding. Phase 2 adds Setup (categories,
 // events) and currency settings alongside it.
@@ -135,6 +136,7 @@ export default function MorePage() {
             &rsaquo;
           </span>
         </Link>
+        <ConnectionCheck tenantId={tenantId} />
       </section>
     </div>
   );

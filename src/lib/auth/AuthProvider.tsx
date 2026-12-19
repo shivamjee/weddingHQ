@@ -32,6 +32,7 @@ import {
 import { getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { auth, googleProvider } from "@/lib/firebase";
 import { userDoc } from "@/lib/paths";
+import { markLoad } from "@/lib/loadTiming";
 import type { User } from "@/types";
 
 interface AuthContextValue {
@@ -81,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       const seq = ++seqRef.current;
+      markLoad("sign-in");
       setUser(fbUser);
 
       if (!fbUser || !fbUser.email) {
@@ -105,14 +107,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         // READ COST: one read + one write per sign-in. We build the profile from
         // what we already hold rather than reading the document back a third time.
-        if (existing.exists()) {
-          // `isAdmin` is intentionally absent from the payload — the rules require
-          // it to be unchanged, and a merge write leaves the stored value alone.
-          await setDoc(ref, common, { merge: true });
-        } else {
-          await setDoc(ref, { ...common, isAdmin: false, createdAt: serverTimestamp() });
-        }
-        if (seq !== seqRef.current) return;
+        // The write is NOT awaited: nothing on screen depends on it, and waiting
+        // for the server's acknowledgement held every page behind an extra round
+        // trip. A failure is logged; it only means lastSeenAt is stale.
+        const write = existing.exists()
+          ? // `isAdmin` is intentionally absent from the payload — the rules require
+            // it to be unchanged, and a merge write leaves the stored value alone.
+            setDoc(ref, common, { merge: true })
+          : setDoc(ref, { ...common, isAdmin: false, createdAt: serverTimestamp() });
+        write.catch((err) => console.warn("[auth] profile write failed:", err));
+        markLoad("profile");
 
         const prior = existing.data() as Partial<User> | undefined;
         setProfile({

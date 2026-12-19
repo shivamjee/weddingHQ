@@ -20,6 +20,7 @@ import {
 } from "react";
 import { getDocs, limit, query } from "firebase/firestore";
 import { categoriesCol, eventsCol } from "@/lib/paths";
+import { markLoad } from "@/lib/loadTiming";
 import type { CategoryWithId, EventWithId } from "@/types";
 
 /** Bounded per CLAUDE.md §3. A wedding with more than this many categories or
@@ -89,6 +90,7 @@ export function ConfigProvider({ tenantId, children }: { tenantId: string; child
           getDocs(query(eventsCol(tenantId), limit(MAX_EVENTS))),
         ]);
         if (cancelled) return;
+        markLoad("categories & events");
         setLoaded({
           tenantId,
           key,

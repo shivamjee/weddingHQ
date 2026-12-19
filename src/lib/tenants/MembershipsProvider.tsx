@@ -19,6 +19,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { markLoad } from "@/lib/loadTiming";
 import { getDocs, limit, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { membershipsCol } from "@/lib/paths";
@@ -42,8 +43,9 @@ async function fetchMemberships(
   // Stamp uid + last-seen so the couple's member list can show who has actually
   // signed in. Only writes when the stamp is missing or stale, so this is not a
   // write per page load. Failures are cosmetic: the rules let a member change
-  // only these two fields on their own document.
-  await Promise.all(
+  // only these two fields on their own document. Not awaited — nothing waits
+  // on the stamp, so it must not delay opening the app.
+  void Promise.all(
     snap.docs
       .filter((d) => d.data().uid !== uid)
       .map((d) =>
@@ -83,6 +85,7 @@ export function MembershipsProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         const rows = await fetchMemberships(email, uid);
+        markLoad("memberships");
         if (cancelled) return;
         setMemberships(rows);
         setError(null);

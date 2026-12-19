@@ -12,7 +12,8 @@
 
 import { getApp, getApps, initializeApp, type FirebaseOptions } from "firebase/app";
 import { getAuth, GoogleAuthProvider } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore } from "firebase/firestore";
+import { LONG_POLLING_KEY } from "@/lib/loadTiming";
 
 const firebaseConfig: FirebaseOptions = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -51,7 +52,26 @@ if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+// Optional "compatibility connection" (More → Connection check): forces
+// Firestore's long-polling transport instead of its auto-detected streaming
+// one, which is slow or hangs on some Safari versions/networks. Off unless a
+// device opts in; read once here because the transport is fixed at startup.
+function forceLongPolling(): boolean {
+  try {
+    return typeof window !== "undefined" && localStorage.getItem(LONG_POLLING_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export const db = (() => {
+  try {
+    return initializeFirestore(app, forceLongPolling() ? { experimentalForceLongPolling: true } : {});
+  } catch {
+    // Already initialised (hot reload): reuse it.
+    return getFirestore(app);
+  }
+})();
 
 // Shared Google provider instance for sign-in (Phase 1 Step 4).
 export const googleProvider = new GoogleAuthProvider();

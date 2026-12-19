@@ -13,6 +13,7 @@ import { getDoc } from "firebase/firestore";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useMemberships } from "@/lib/tenants/MembershipsProvider";
 import { tenantDoc } from "@/lib/paths";
+import { markLoad } from "@/lib/loadTiming";
 import type { MembershipWithId, Role, Side, Tenant } from "@/types";
 
 interface TenantContextValue {
@@ -80,6 +81,7 @@ export function TenantProvider({ tenantId, children }: { tenantId: string; child
     void (async () => {
       try {
         const snap = await getDoc(tenantDoc(tenantId));
+        markLoad("wedding");
         if (!cancelled)
           setLoaded({ id: tenantId, tenant: snap.exists() ? (snap.data() as Tenant) : null });
       } catch (err) {

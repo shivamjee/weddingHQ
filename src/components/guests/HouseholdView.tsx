@@ -5,12 +5,14 @@
 // lives here instead, along with tap-to-call/WhatsApp/email. Edit is an
 // explicit action, not the default tap.
 
+import Link from "next/link";
 import { useCallback, type ReactNode } from "react";
 import { getDocs, limit, query, where } from "firebase/firestore";
 import { ActionLink, OptionMark, PrimaryButton, SecondaryButton } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { InviteSection, type InviteUpdate } from "@/components/guests/InviteSection";
 import { useLoader } from "@/lib/hooks/useLoader";
+import { tenantHref } from "@/lib/tenants/TenantProvider";
 import { shagunCol } from "@/lib/paths";
 import { formatINR, toPaise } from "@/lib/money";
 import { formatPhone, mailtoHref, telHref, whatsappHref } from "@/lib/phone";
@@ -170,7 +172,15 @@ function ShagunReceived({ tenantId, householdId }: { tenantId: string; household
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as ShagunWithId);
   }, [tenantId, householdId]);
   const { data } = useLoader(load, "Could not load shagun.");
-  if (!data || data.length === 0) return null;
+  const addHref = tenantHref(tenantId, `/guests/shagun?household=${encodeURIComponent(householdId)}`);
+  if (!data) return null;
+  if (data.length === 0) {
+    return (
+      <Link href={addHref} className="min-h-[44px] self-start py-2 text-sm font-medium text-amber-700">
+        + Add shagun from this family
+      </Link>
+    );
+  }
   const total = data.reduce((t, e) => t + (e.amountPaise > 0 ? e.amountPaise : 0), 0);
   return (
     <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -183,6 +193,9 @@ function ShagunReceived({ tenantId, householdId }: { tenantId: string; household
           </li>
         ))}
       </ul>
+      <Link href={addHref} className="mt-2 inline-block min-h-[44px] py-2 font-medium text-amber-700">
+        + Add another
+      </Link>
     </section>
   );
 }

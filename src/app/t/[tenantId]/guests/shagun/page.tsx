@@ -64,7 +64,7 @@ import {
 const MAX_ENTRIES = 1000;
 const MAX_HOUSEHOLDS = 500;
 
-type Mode = { kind: "list" } | { kind: "form"; entry?: ShagunWithId };
+type Mode = { kind: "list" } | { kind: "form"; entry?: ShagunWithId; household?: HouseholdWithId };
 
 export default function ShagunPage() {
   const { user } = useAuth();
@@ -91,6 +91,17 @@ export default function ShagunPage() {
     };
   }, [tenantId]);
   const { data, loading, error } = useLoader(load, "Could not load the shagun list.");
+
+  // "Add shagun" on a household profile links here with ?household={id}: open
+  // the form already linked to that family once the list has loaded.
+  const [pendingHousehold, setPendingHousehold] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("household"),
+  );
+  if (pendingHousehold && data) {
+    const household = data.households.find((h) => h.id === pendingHousehold);
+    setPendingHousehold(null);
+    if (household) setMode({ kind: "form", household });
+  }
 
   const entries = useMemo(
     () =>
@@ -135,6 +146,7 @@ export default function ShagunPage() {
           tenantId={tenantId}
           uid={user?.uid ?? ""}
           existing={mode.entry}
+          forHousehold={mode.household}
           households={households.filter((h) => canSeeBothSides || h.side === mySide)}
           defaultSide={filters.side ?? mySide ?? "a"}
           canPickSide={canSeeBothSides}
@@ -297,6 +309,7 @@ function ShagunForm({
   tenantId,
   uid,
   existing,
+  forHousehold,
   households,
   defaultSide,
   canPickSide,
@@ -309,6 +322,7 @@ function ShagunForm({
   tenantId: string;
   uid: string;
   existing?: ShagunWithId;
+  forHousehold?: HouseholdWithId;
   households: HouseholdWithId[];
   defaultSide: Side;
   canPickSide: boolean;
@@ -318,9 +332,9 @@ function ShagunForm({
   onDeleted: (id: string) => void;
   onCancel: () => void;
 }) {
-  const [giverName, setGiverName] = useState(existing?.giverName ?? "");
-  const [householdId, setHouseholdId] = useState<string | null>(existing?.householdId ?? null);
-  const [side, setSide] = useState<Side>(existing?.side ?? defaultSide);
+  const [giverName, setGiverName] = useState(existing?.giverName ?? forHousehold?.name ?? "");
+  const [householdId, setHouseholdId] = useState<string | null>(existing?.householdId ?? forHousehold?.id ?? null);
+  const [side, setSide] = useState<Side>(existing?.side ?? forHousehold?.side ?? defaultSide);
   const [eventId, setEventId] = useState<string | null>(existing?.eventId ?? null);
   const [kind, setKind] = useState<ShagunKind>(existing?.kind ?? "cash");
   const [amountText, setAmountText] = useState(
