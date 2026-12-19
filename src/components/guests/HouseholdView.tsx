@@ -5,27 +5,44 @@
 // lives here instead, along with tap-to-call/WhatsApp/email. Edit is an
 // explicit action, not the default tap.
 
-import type { ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
+import { getDocs, limit, query, where } from "firebase/firestore";
 import { ActionLink, OptionMark, PrimaryButton, SecondaryButton } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { formatINR } from "@/lib/money";
+import { InviteSection, type InviteUpdate } from "@/components/guests/InviteSection";
+import { useLoader } from "@/lib/hooks/useLoader";
+import { shagunCol } from "@/lib/paths";
+import { formatINR, toPaise } from "@/lib/money";
 import { formatPhone, mailtoHref, telHref, whatsappHref } from "@/lib/phone";
 import { giftCounts, householdCostPaise, householdHeads, type PlateByEventId } from "@/lib/guests";
-import { HOUSEHOLD_STATUS_LABELS, TIER_LABELS, type HouseholdWithId } from "@/types";
+import {
+  HOUSEHOLD_STATUS_LABELS,
+  SHAGUN_KIND_LABELS,
+  TIER_LABELS,
+  type HouseholdWithId,
+  type InviteMessages,
+  type ShagunWithId,
+} from "@/types";
 
 export function HouseholdView({
+  tenantId,
   household,
   plates,
   sideLabel,
   eventNames,
+  messages,
+  onInviteUpdate,
   onEdit,
   onNames,
   onBack,
 }: {
+  tenantId: string;
   household: HouseholdWithId;
   plates: PlateByEventId;
   sideLabel: string;
   eventNames: { id: string; name: string; colour: string; icon?: string }[];
+  messages: InviteMessages | null;
+  onInviteUpdate: (fields: InviteUpdate) => Promise<void>;
   onEdit: () => void;
   onNames: () => void;
   onBack: () => void;
@@ -105,6 +122,15 @@ export function HouseholdView({
         {household.notes ? <Row label="Notes">{household.notes}</Row> : null}
       </dl>
 
+      <InviteSection
+        household={household}
+        events={eventNames}
+        messages={messages}
+        onUpdate={onInviteUpdate}
+      />
+
+      <ShagunReceived tenantId={tenantId} householdId={household.id} />
+
       {household.primaryPhone ? (
         <p className="text-sm text-stone-500">{formatPhone(household.primaryPhone)}</p>
       ) : null}
@@ -129,5 +155,34 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
       <dt className="text-xs font-medium text-stone-500">{label}</dt>
       <dd className="text-sm text-stone-700">{children}</dd>
     </div>
+  );
+}
+
+/** What this family gave — the reason the shagun ledger links to households
+ *  at all: so it can be returned in kind at their own functions.
+ *  READ COST: one small bounded query (single-field equality — an automatic
+ *  index, nothing to deploy), only while this profile is open. */
+function ShagunReceived({ tenantId, householdId }: { tenantId: string; householdId: string }) {
+  const load = useCallback(async () => {
+    const snap = await getDocs(
+      query(shagunCol(tenantId), where("householdId", "==", householdId), limit(20)),
+    );
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as ShagunWithId);
+  }, [tenantId, householdId]);
+  const { data } = useLoader(load, "Could not load shagun.");
+  if (!data || data.length === 0) return null;
+  const total = data.reduce((t, e) => t + (e.amountPaise > 0 ? e.amountPaise : 0), 0);
+  return (
+    <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+      <p className="font-medium">Shagun received: {formatINR(toPaise(total))}</p>
+      <ul className="mt-1 text-xs text-amber-800">
+        {data.map((e) => (
+          <li key={e.id}>
+            {e.amountPaise > 0 ? formatINR(e.amountPaise) : SHAGUN_KIND_LABELS[e.kind]}
+            {e.notes ? ` · ${e.notes}` : ""}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

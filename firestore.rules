@@ -402,10 +402,35 @@ service cloud.firestore {
           let d = request.resource.data;
           return d.get("title", "") is string
             && d.get("status", "") in ["todo", "in_progress", "done", "blocked"]
-            && d.get("priority", "") in ["low", "normal", "high"];
+            && d.get("priority", "") in ["low", "normal", "high"]
+            // Phase 6 checklist (samagri lists). Absent on older tasks. The
+            // cap keeps one task document comfortably under Firestore's 1 MiB.
+            && d.get("checklist", []) is list
+            && d.get("checklist", []).size() <= 300;
         }
         allow read: if isTenantMember(tenantId) || isAdmin();
         allow create, update: if (isTenantMember(tenantId) || isAdmin()) && validTask();
+        allow delete: if isTenantMember(tenantId) || isAdmin();
+      }
+
+      // ---- shagun (Phase 6) -------------------------------------------------
+      // Gifts RECEIVED — the notebook of who gave how much. Member-writable,
+      // like every other planning collection (an uncle collecting envelopes
+      // on the day needs to write them down). Shape-checked like `expenses`
+      // because it is money: integer paise and never negative (FEATURES.md
+      // §1.3), plus the two enums. Never read by budget/expense code.
+      match /shagun/{shagunId} {
+        function validShagun() {
+          let d = request.resource.data;
+          return d.get("giverName", "") is string
+            && d.get("giverName", "").size() > 0
+            && d.get("side", "") in ["a", "b"]
+            && d.get("kind", "") in ["cash", "upi", "cheque", "gift"]
+            && d.get("amountPaise", -1) is int
+            && d.get("amountPaise", -1) >= 0;
+        }
+        allow read: if isTenantMember(tenantId) || isAdmin();
+        allow create, update: if (isTenantMember(tenantId) || isAdmin()) && validShagun();
         allow delete: if isTenantMember(tenantId) || isAdmin();
       }
     }

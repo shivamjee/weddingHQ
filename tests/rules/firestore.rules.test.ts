@@ -749,6 +749,64 @@ describe("tasks (Phase 5) — collaborative, with status/priority shape checks",
   });
 });
 
+describe("tasks checklist (Phase 6)", () => {
+  const task = { title: "Haldi samagri", status: "todo", priority: "normal" };
+
+  it("accepts a checklist list and rejects a non-list", async () => {
+    const db = authed(T1_FAMILY);
+    await assertSucceeds(
+      setDoc(doc(db, "tenants", T1, "tasks", "c1"), {
+        ...task,
+        checklist: [{ text: "Haldi", done: false, side: "a" }],
+      }),
+    );
+    await assertFails(
+      setDoc(doc(db, "tenants", T1, "tasks", "c2"), { ...task, checklist: "Haldi, kumkum" }),
+    );
+  });
+});
+
+describe("shagun (Phase 6) — money-shaped, member-writable", () => {
+  const gift = { giverName: "Sharma ji", side: "a", kind: "cash", amountPaise: 510000, eventId: null };
+
+  it("a family member can record, correct and delete an entry", async () => {
+    const db = authed(T1_FAMILY);
+    await assertSucceeds(setDoc(doc(db, "tenants", T1, "shagun", "s1"), gift));
+    await assertSucceeds(updateDoc(doc(db, "tenants", T1, "shagun", "s1"), { amountPaise: 1100000 }));
+    await assertSucceeds(deleteDoc(doc(db, "tenants", T1, "shagun", "s1")));
+  });
+
+  it("a gift item may be worth 0 but never negative, fractional or rupees-as-float", async () => {
+    const db = authed(T1_FAMILY);
+    await assertSucceeds(
+      setDoc(doc(db, "tenants", T1, "shagun", "s2"), { ...gift, kind: "gift", amountPaise: 0 }),
+    );
+    await assertFails(setDoc(doc(db, "tenants", T1, "shagun", "s3"), { ...gift, amountPaise: -100 }));
+    await assertFails(setDoc(doc(db, "tenants", T1, "shagun", "s4"), { ...gift, amountPaise: 5100.5 }));
+  });
+
+  it("rejects a missing giver, an unknown side or an unknown kind", async () => {
+    const db = authed(T1_FAMILY);
+    await assertFails(setDoc(doc(db, "tenants", T1, "shagun", "s5"), { ...gift, giverName: "" }));
+    await assertFails(setDoc(doc(db, "tenants", T1, "shagun", "s6"), { ...gift, side: "shivam" }));
+    await assertFails(setDoc(doc(db, "tenants", T1, "shagun", "s7"), { ...gift, kind: "crypto" }));
+  });
+
+  it("the other wedding, a stranger and an unauthenticated caller are denied", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "tenants", T1, "shagun", "s8"), gift);
+    });
+    for (const db of [
+      authed(T2_COUPLE),
+      authed(STRANGER),
+      testEnv.unauthenticatedContext().firestore(),
+    ]) {
+      await assertFails(getDocs(collection(db, "tenants", T1, "shagun")));
+      await assertFails(setDoc(doc(db, "tenants", T1, "shagun", "s9"), gift));
+    }
+  });
+});
+
 describe("comparisons — including the options subcollection", () => {
   const comparison = { name: "Wedding venues", criteria: [], categoryId: null };
   const option = { name: "Taj Palace", values: {}, status: "considering" };

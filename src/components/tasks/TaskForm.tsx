@@ -23,12 +23,14 @@ import {
   TextArea,
   TextInput,
 } from "@/components/ui/form";
+import { ChecklistEditor } from "@/components/tasks/ChecklistEditor";
 import {
   TASK_PRIORITIES,
   TASK_PRIORITY_LABELS,
   TASK_STATUSES,
   TASK_STATUS_LABELS,
   type TaskPriority,
+  type ChecklistItem,
   type TaskStatus,
   type TaskWithId,
 } from "@/types";
@@ -64,6 +66,7 @@ export function TaskForm({
   const [categoryId, setCategoryId] = useState<string | null>(existing?.categoryId ?? null);
   const [eventId, setEventId] = useState<string | null>(existing?.eventId ?? null);
   const [isMilestone, setIsMilestone] = useState(existing?.isMilestone ?? false);
+  const [checklist, setChecklist] = useState<ChecklistItem[]>(existing?.checklist ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -86,6 +89,10 @@ export function TaskForm({
       categoryId,
       eventId,
       isMilestone,
+      // Blank lines left behind while editing are dropped, not saved.
+      checklist: checklist
+        .map((i) => ({ ...i, text: i.text.trim() }))
+        .filter((i) => i.text.length > 0),
       // Stamp completion the moment it enters "done"; clear it if reopened.
       // This IS the provenance — no append-only log for tasks (PHASE5.md
       // decision #6, the same call Phase 4 made for a deleted paid expense).
@@ -161,6 +168,15 @@ export function TaskForm({
       <Field label="Due date (optional)" hint="Leave blank for a someday task.">
         <TextInput type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
       </Field>
+
+      {/* Samagri lists and "what each side brings" — open straight away when
+          the task already has one. */}
+      <Expander
+        summary={checklist.length > 0 ? `Checklist (${checklist.length})` : "Checklist"}
+        defaultOpen={checklist.length > 0}
+      >
+        <ChecklistEditor items={checklist} onChange={setChecklist} />
+      </Expander>
 
       <Expander summary="More details">
         <Field label="Notes">

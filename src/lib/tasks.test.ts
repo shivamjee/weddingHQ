@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Timestamp } from "firebase/firestore";
 import {
+  checklistProgress,
+  parseChecklistText,
   NO_TASK_FILTERS,
   activeTaskFilterCount,
   filterTasks,
@@ -185,5 +187,18 @@ describe("milestoneTimeline", () => {
     const past = task({ isMilestone: true, dueDate: ts("2026-01-01") });
     const { hereIndex } = milestoneTimeline([past], NOW);
     expect(hereIndex).toBe(-1);
+  });
+});
+
+describe("parseChecklistText — pasting the pandit's list", () => {
+  it("strips bullets and numbering but keeps quantities", () => {
+    expect(
+      parseChecklistText("1. Haldi\n2) Kumkum\n- Mango leaves\n\n• 1.5 kg chawal\n✅ Kalash\n  a. Roli  "),
+    ).toEqual(["Haldi", "Kumkum", "Mango leaves", "1.5 kg chawal", "Kalash", "Roli"]);
+  });
+
+  it("counts progress, and treats a missing checklist as none", () => {
+    expect(checklistProgress({})).toEqual({ done: 0, total: 0 });
+    expect(checklistProgress({ checklist: [{ done: true }, { done: false }] })).toEqual({ done: 1, total: 2 });
   });
 });

@@ -74,9 +74,38 @@ export interface Household {
    *  missing gift as all zeros rather than `NaN`. */
   gift?: { family: number; male: number; female: number; kids: number };
   notes: string;
+  /** When the Save the Date / the formal invitation went out on WhatsApp.
+   *  null or absent = not sent yet. Optional for documents written before
+   *  Phase 6. Neither touches aggregates/guestTotals — they change no head
+   *  count, so they are written directly rather than through the Guests
+   *  screen's aggregate-recomputing writer. */
+  saveTheDateSentAt?: Timestamp | null;
+  invitationSentAt?: Timestamp | null;
+  /** Replies, per invited event: `{ [eventId]: { status, heads } }`. An event
+   *  with no key is still awaiting a reply. `heads` is how many of this
+   *  household are actually coming to THAT event — it starts at the planned
+   *  count but is not the planned count (FEATURES.md §4.1: planned counts are
+   *  never rewritten from anything else). See src/lib/invites.ts. */
+  rsvp?: Record<string, RsvpEntry>;
   createdBy: string; // uid
   createdAt: Timestamp;
   updatedAt: Timestamp;
+}
+
+export type RsvpStatus = "yes" | "no" | "maybe";
+
+export const RSVP_STATUSES: readonly RsvpStatus[] = ["yes", "maybe", "no"];
+
+export const RSVP_STATUS_LABELS: Record<RsvpStatus, string> = {
+  yes: "Coming",
+  maybe: "Maybe",
+  no: "Not coming",
+};
+
+export interface RsvpEntry {
+  status: RsvpStatus;
+  /** People coming to this event. Only meaningful for "yes"/"maybe". */
+  heads: number;
 }
 
 /** A household document paired with its id, which the doc itself doesn't carry. */

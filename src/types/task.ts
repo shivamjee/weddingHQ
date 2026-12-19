@@ -1,4 +1,5 @@
 import type { Timestamp } from "firebase/firestore";
+import type { Side } from "./common";
 
 /** todo → in_progress → done, with `blocked` as a sideways state for "waiting on
  *  someone else". Only `done` is hidden from the list by default (PHASE5.md
@@ -71,11 +72,24 @@ export interface Task {
   /** Surfaces on the §7.1 planning timeline. Same document as the task — not a
    *  second collection and not a `milestones` array anywhere. */
   isMilestone: boolean;
+  /** Optional item list inside the task — a puja samagri list, "what the
+   *  ladkewale bring to the haldi". Each item can be marked as one side's to
+   *  provide. Lives ON the task rather than as tasks of its own: a 40-item
+   *  samagri list as 40 tasks would drown the task list. Optional because
+   *  documents written before Phase 6 have none; read as `?? []`. */
+  checklist?: ChecklistItem[];
   completedAt: Timestamp | null;
   completedBy: string | null; // uid
   createdBy: string; // uid
   createdAt: Timestamp;
   updatedAt: Timestamp;
+}
+
+export interface ChecklistItem {
+  text: string;
+  done: boolean;
+  /** Which family provides it; null = not decided / either. */
+  side: Side | null;
 }
 
 export interface TaskWithId extends Task {

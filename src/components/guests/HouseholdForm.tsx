@@ -288,6 +288,19 @@ export function HouseholdForm({
           onChange={setEventIds}
           emptyLabel="No events yet — add them under More → Setup."
         />
+        {/* Not everyone gets the same invite (reception-only vs all three
+            days), but "everything" is the most common one — one tap. A person
+            inside a family with a different invite is split into their own
+            household from the Names screen (Move). */}
+        {events.length > 1 && eventIds.length < events.length ? (
+          <button
+            type="button"
+            onClick={() => setEventIds(events.map((e) => e.id))}
+            className="-mt-1 min-h-[44px] self-start px-1 text-sm font-medium text-rose-600"
+          >
+            Invite to all events
+          </button>
+        ) : null}
 
         <ChipRow
           label="Whose guests"

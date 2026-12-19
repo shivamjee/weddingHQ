@@ -54,12 +54,14 @@ import {
   filterTasks,
   groupTasks,
   overdueOf,
+  checklistProgress,
   sortTasks,
   type TaskFilters,
 } from "@/lib/tasks";
 import {
   TASK_STATUSES,
   TASK_STATUS_LABELS,
+  type ChecklistItem,
   type MembershipWithId,
   type TaskStatus,
   type TaskWithId,
@@ -117,7 +119,14 @@ export default function TasksPage() {
 
   const { data, loading, error, reload } = useLoader(load, "Could not load tasks.");
 
-  const tasks = useMemo(() => data?.tasks ?? [], [data]);
+  // Checklist ticks patch this in-memory copy rather than calling reload():
+  // a reload re-reads up to 300 tasks, and ticking off a 40-item samagri list
+  // that way would cost ~12,000 reads. COST: one write, zero reads per tick.
+  const [patches, setPatches] = useState<Record<string, Partial<TaskWithId>>>({});
+  const tasks = useMemo(
+    () => (data?.tasks ?? []).map((t) => (patches[t.id] ? { ...t, ...patches[t.id] } : t)),
+    [data, patches],
+  );
   const memberList = useMemo(() => data?.members ?? [], [data]);
   // Only members with a stamped uid can be assigned — an invitee who has
   // never signed in has no uid yet to assign against.
@@ -158,6 +167,22 @@ export default function TasksPage() {
     }
   }
 
+  async function updateChecklist(task: TaskWithId, checklist: ChecklistItem[]) {
+    // Optimistic: the tick shows at once, and is rolled back if the write fails.
+    const before = task.checklist ?? [];
+    setPatches((p) => ({ ...p, [task.id]: { ...p[task.id], checklist } }));
+    setMode((m) => (m.kind === "view" && m.task.id === task.id ? { kind: "view", task: { ...m.task, checklist } } : m));
+    try {
+      await updateDoc(taskDoc(tenantId, task.id), { checklist, updatedAt: serverTimestamp() });
+    } catch (err) {
+      console.error("[tasks] checklist update failed:", err);
+      setPatches((p) => ({ ...p, [task.id]: { ...p[task.id], checklist: before } }));
+      setMode((m) =>
+        m.kind === "view" && m.task.id === task.id ? { kind: "view", task: { ...m.task, checklist: before } } : m,
+      );
+    }
+  }
+
   async function removeTask(task: TaskWithId) {
     if (!window.confirm("Delete this task?")) return;
     try {
@@ -184,6 +209,7 @@ export default function TasksPage() {
           void toggleDone(task);
           setMode({ kind: "list" });
         }}
+        onChecklistChange={(items) => void updateChecklist(task, items)}
         onBack={() => setMode({ kind: "list" })}
       />
     );
@@ -195,6 +221,7 @@ export default function TasksPage() {
           members={members}
           onDone={() => {
             setMode({ kind: "list" });
+            setPatches({});
             reload();
           }}
           onCancel={() => setMode({ kind: "list" })}
@@ -475,6 +502,7 @@ function TaskRow({
   onToggleDone: () => void;
 }) {
   const done = task.status === "done";
+  const progress = checklistProgress(task);
   return (
     <li className="flex min-h-[56px] items-center gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3">
       <button
@@ -499,6 +527,7 @@ function TaskRow({
         </span>
         <span className="block truncate text-xs text-stone-500">
           {assigneeLabel} · {formatDate(task.dueDate, "Someday")}
+          {progress.total > 0 ? ` · ☑ ${progress.done}/${progress.total}` : ""}
         </span>
       </button>
       {task.isMilestone ? (

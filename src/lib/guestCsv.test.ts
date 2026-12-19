@@ -3,7 +3,8 @@ import Papa from "papaparse";
 import {
   CSV_FIELDS,
   guessMapping,
-  guestsToCsvRows,
+  peopleToCsvRows,
+  toExcelCsv,
   householdsToCsvRows,
   mapRows,
   parseStatus,
@@ -294,17 +295,108 @@ describe("export rows", () => {
     });
   });
 
-  it("gives the caterer one row per named guest", () => {
-    const rows = guestsToCsvRows(
-      [{ name: "Rohit", ageGroup: "adult", dietary: "Veg", householdId: "hh1" }],
-      () => "The Agarwals",
+  it("gives the caterer and the pickup rota one row per person, plus the unnamed", () => {
+    const household = {
+      id: "hh1",
+      name: "The Agarwals",
+      side: "a" as Side,
+      tier: "must" as const,
+      status: "confirmed" as const,
+      invitedBy: "",
+      relationship: "",
+      eventIds: ["wedding"],
+      adultCount: 3,
+      childCount: 1,
+      travelNeeded: true,
+      accommodationNeeded: false,
+      roomsNeeded: null,
+      nightsNeeded: null,
+      address: "",
+      primaryPhone: "98765 43210",
+      notes: "",
+    };
+    const rows = peopleToCsvRows(
+      [household],
+      [
+        {
+          name: "Rohit",
+          ageGroup: "adult",
+          dietary: "Veg",
+          householdId: "hh1",
+          travel: {
+            arrival: { date: "2027-12-06", time: "10:30", mode: "train", ref: "12309", place: "Patna Jn", by: "Chintu" },
+          },
+        },
+        { name: "Asha", ageGroup: "adult", dietary: "", householdId: "hh1", phone: "91234 56789" },
+      ],
+      { sideLabels: SIDE_LABELS, eventName: () => "Wedding", modeLabel: (m) => m.toUpperCase() },
     );
-    expect(rows[0]).toEqual({
-      Name: "Rohit",
+    // Two named + one "2 not yet named" row, so heads still add up to 4.
+    expect(rows.map((r) => r.Name)).toEqual(["Asha", "Rohit", "2 not yet named"]);
+    expect(rows[0].Phone).toBe("91234 56789"); // own number wins
+    expect(rows[1]).toMatchObject({
       Household: "The Agarwals",
-      Age: "adult",
-      Dietary: "Veg",
+      Side: "Shivam",
+      Phone: "98765 43210", // falls back to the household's
+      "Arrival date": "2027-12-06",
+      "Arriving by": "TRAIN",
+      "Picked up by": "Chintu",
+      "Departure date": "", // a half-filled travel map still yields strings
     });
+  });
+
+  it("adds a reply column per event, and marks events they aren't invited to", () => {
+    const rows = householdsToCsvRows(
+      [
+        {
+          id: "hh1",
+          name: "The Agarwals",
+          side: "a",
+          tier: "must",
+          status: "confirmed",
+          invitedBy: "uid_mom",
+          relationship: "",
+          eventIds: ["wedding", "reception"],
+          adultCount: 4,
+          childCount: 0,
+          travelNeeded: false,
+          accommodationNeeded: true,
+          roomsNeeded: 2,
+          nightsNeeded: 3,
+          address: "",
+          primaryPhone: "",
+          notes: "",
+          invitationSentAt: { toDate: () => new Date("2027-10-01T12:00:00Z") } as never,
+          rsvp: { wedding: { status: "yes", heads: 3 } },
+        },
+      ],
+      {
+        sideLabels: SIDE_LABELS,
+        eventName: (id) => id,
+        events: [
+          { id: "haldi", name: "Haldi" },
+          { id: "wedding", name: "Wedding" },
+          { id: "reception", name: "Reception" },
+        ],
+        memberName: () => "Mom",
+        namesByHousehold: new Map([["hh1", ["Asha", "Rohit"]]]),
+      },
+    );
+    expect(rows[0]).toMatchObject({
+      "Whose guests": "Mom",
+      "Named people": "Asha; Rohit",
+      "Not yet named": 2,
+      "Room-nights": 6,
+      "Invitation sent": "2027-10-01",
+      "Save the date sent": "",
+      "Haldi — reply": "—",
+      "Wedding — reply": "Coming (3)",
+      "Reception — reply": "Awaiting",
+    });
+  });
+
+  it("starts the file with a BOM so Excel reads ₹ and Hindi names correctly", () => {
+    expect(toExcelCsv([{ Name: "शर्मा" }]).startsWith("\uFEFFName")).toBe(true);
   });
 });
 

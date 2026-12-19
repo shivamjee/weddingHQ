@@ -35,9 +35,11 @@ import {
 } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { GuestView } from "@/components/guests/GuestView";
+import { TravelForm } from "@/components/guests/TravelForm";
 import { useLoader } from "@/lib/hooks/useLoader";
 import { guestDoc, guestsCol } from "@/lib/paths";
 import { householdHeads } from "@/lib/guests";
+import { formatLegDate } from "@/lib/travel";
 import { AGE_GROUPS, AGE_GROUP_LABELS, type AgeGroup, type GuestWithId, type HouseholdWithId } from "@/types";
 
 /** Where a selection of names is going. `"new"` asks the caller (the Guests
@@ -97,6 +99,7 @@ export function GuestNames({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [moving, setMoving] = useState(false);
+  const [travelFor, setTravelFor] = useState<GuestWithId[] | null>(null);
   const [moveBusy, setMoveBusy] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
 
@@ -179,11 +182,30 @@ export function GuestNames({
     );
   }
 
+  if (travelFor) {
+    return (
+      <div className="flex flex-1 flex-col px-5 py-6">
+        <TravelForm
+          tenantId={tenantId}
+          guests={travelFor}
+          onDone={() => {
+            setTravelFor(null);
+            setViewing(null);
+            setSelected(new Set());
+            reload();
+          }}
+          onCancel={() => setTravelFor(null)}
+        />
+      </div>
+    );
+  }
+
   if (viewing) {
     return (
       <GuestView
         guest={viewing}
         household={household}
+        onTravel={() => setTravelFor([viewing])}
         onEdit={() => {
           setEditing(viewing);
           setViewing(null);
@@ -247,6 +269,15 @@ export function GuestNames({
             {selected.size} selected
           </span>
           <div className="flex items-center gap-4">
+            {/* Travel is per person, but a family on the same train is entered
+                once: select them all, fill it in once. */}
+            <button
+              type="button"
+              onClick={() => setTravelFor(guests.filter((g) => selected.has(g.id)))}
+              className="min-h-[44px] font-medium text-rose-600"
+            >
+              Travel
+            </button>
             <button
               type="button"
               onClick={() => setMoving(true)}
@@ -300,6 +331,9 @@ export function GuestNames({
                   <p className="text-sm text-stone-500">
                     {AGE_GROUP_LABELS[guest.ageGroup]}
                     {guest.dietary ? ` · ${guest.dietary}` : ""}
+                    {guest.travel?.arrival?.date
+                      ? ` · arrives ${formatLegDate(guest.travel.arrival.date)}`
+                      : ""}
                   </p>
                 </div>
                 <span className="shrink-0 text-stone-300" aria-hidden>

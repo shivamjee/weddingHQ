@@ -11,6 +11,7 @@
 // function here takes a guest document at all, which is the cheapest way to make
 // that impossible to get wrong.
 
+import { matchesInviteFilter, type InviteFilter } from "@/lib/invites";
 import { toPaise, type Paise } from "@/lib/money";
 import { toInternational } from "@/lib/phone";
 import { TIERS, type HouseholdStatus, type Side, type Tier } from "@/types";
@@ -202,6 +203,8 @@ export interface GuestFilters {
   status: HouseholdStatus | null;
   travelNeeded: boolean | null;
   accommodationNeeded: boolean | null;
+  /** Phase 6 chase list: not sent / awaiting a reply / coming / not coming. */
+  invite: InviteFilter | null;
   /** Free-text match on the household name. Not a "filter chip" — it lives above
    *  the drawer, like the Contacts screen's search. */
   search: string;
@@ -216,6 +219,7 @@ export const NO_FILTERS: GuestFilters = {
   status: null,
   travelNeeded: null,
   accommodationNeeded: null,
+  invite: null,
   search: "",
 };
 
@@ -232,6 +236,7 @@ export function activeFilterCount(filters: GuestFilters): number {
     filters.status,
     filters.travelNeeded,
     filters.accommodationNeeded,
+    filters.invite,
   ].filter((value) => value !== null).length;
 }
 
@@ -244,6 +249,9 @@ type Filterable = PlannedHousehold & {
   status: HouseholdStatus;
   travelNeeded: boolean;
   accommodationNeeded: boolean;
+  saveTheDateSentAt?: unknown;
+  invitationSentAt?: unknown;
+  rsvp?: Parameters<typeof matchesInviteFilter>[0]["rsvp"];
 };
 
 export function filterHouseholds<T extends Filterable>(
@@ -265,6 +273,7 @@ export function filterHouseholds<T extends Filterable>(
     ) {
       return false;
     }
+    if (filters.invite && !matchesInviteFilter(h, filters.invite)) return false;
     if (search && !h.name.toLowerCase().includes(search)) return false;
     return true;
   });

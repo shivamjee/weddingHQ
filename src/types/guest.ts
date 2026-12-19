@@ -30,9 +30,10 @@ export const AGE_GROUP_LABELS: Record<AgeGroup, string> = {
  * Names are OPTIONAL DETAIL: a household may have twelve planned heads and no
  * guest documents at all. Naming someone changes no count.
  *
- * Phase 6 adds `rsvp { [eventId]: … }` and `seat` here as plain fields — no
- * restructuring, which is the entire reason for the shape above. They are not
- * declared now; a field nothing writes is just a dead screen waiting to happen.
+ * Phase 6 added `travel` here as a plain field — no restructuring, which is the
+ * entire reason for the shape above. RSVP deliberately landed on the HOUSEHOLD
+ * instead (src/types/household.ts): the invitation unit is the household, and
+ * "we'll be 4 for the wedding" is a reply about heads, not about named people.
  *
  * SECURITY: readable AND writable by any member of the wedding, same as the
  * household it belongs to.
@@ -49,10 +50,52 @@ export interface Guest {
    *  have their own, since the household is the invitation unit. */
   phone?: string;
   email?: string;
+  /** Arrival / departure for an out-of-town guest — per PERSON, not per
+   *  household, because one family routinely arrives on three different
+   *  trains. Optional for documents written before Phase 6. */
+  travel?: GuestTravel;
   notes: string;
   createdBy: string; // uid
   createdAt: Timestamp;
   updatedAt: Timestamp;
+}
+
+export type TravelMode = "flight" | "train" | "car" | "bus" | "other";
+
+export const TRAVEL_MODES: readonly TravelMode[] = ["flight", "train", "car", "bus", "other"];
+
+export const TRAVEL_MODE_LABELS: Record<TravelMode, string> = {
+  flight: "Flight",
+  train: "Train",
+  car: "Car",
+  bus: "Bus",
+  other: "Other",
+};
+
+/** One leg — arriving or leaving.
+ *
+ *  WALL-CLOCK STRINGS, deliberately NOT Timestamps: "YYYY-MM-DD" and "HH:mm"
+ *  as printed on the ticket, in the wedding city's local time. A Timestamp
+ *  would be converted through the VIEWER's timezone — a 10:30 train into
+ *  Patna entered by someone in Phoenix would display as 23:00 the day before
+ *  to the cousin doing pickup. Same "second clock" PHASE5.md reserves for run
+ *  sheets. Strings also sort correctly as-is. "" = not known yet. */
+export interface TravelLeg {
+  date: string; // "YYYY-MM-DD" | ""
+  time: string; // "HH:mm" | ""
+  mode: TravelMode | null;
+  /** Flight / train number, "12309 Rajdhani". */
+  ref: string;
+  /** Station / airport / "driving from Ranchi". */
+  place: string;
+  /** Who is picking them up / dropping them off — free text, because it is
+   *  usually a cousin or a driver, not an app member. */
+  by: string;
+}
+
+export interface GuestTravel {
+  arrival: TravelLeg;
+  departure: TravelLeg;
 }
 
 /** A guest document paired with its id, which the doc itself doesn't carry. */

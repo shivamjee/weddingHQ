@@ -738,7 +738,11 @@ already exists in a spreadsheet, or will the moment names are requested from par
 names by hand is how this feature dies.
 
 Import: column mapping UI, dry-run preview with duplicate warnings, then commit as `proposed`.
-Export: flat CSV for vendors, who will ask for one.
+Export: flat CSV for vendors, who will ask for one. **Phase 6** made it two exports, both respecting
+the active filters and both Excel-safe (UTF-8 BOM): **one row per family** (everything about the
+invitation — names, contact, sent dates, reply per event, rooms, gifts; its first columns still
+round-trip through the importer) and **one row per person** (dietary, contact, full travel; a
+"N not yet named" row keeps the head count adding up).
 
 ### 4.7 Not yet
 
@@ -750,6 +754,40 @@ summary, `seat` for seating. Building them now means maintaining dead screens fo
 
 The one thing that *does* change at that point is §4.1's counts-vs-names rule: before invitations
 go out, every planned head must be a named guest. Enforce it there, not now.
+
+> **Phase 6 update.** RSVP, the chase list and dietary-in-export shipped — but RSVP landed on the
+> **household** (§4.8), not on `guests`, and the counts-vs-names rule was **not** tightened: with
+> invitations going one WhatsApp per family, a household reply ("we'll be 4") is the real unit, and
+> forcing names before sending would stall it. Names are still needed for per-person travel (§4.10).
+> Seating was dropped (open buffet seating at this wedding).
+
+### 4.8 Invitations and replies (Phase 6)
+
+Everything goes out on **WhatsApp**, in two stages tracked separately on the household:
+`saveTheDateSentAt` and `invitationSentAt` (Timestamp | null). "Send" opens `wa.me` with the side's
+message from `settings/inviteMessages` (`{name}`, `{events}` placeholders) and stamps the stage;
+nothing is ever sent by the app itself.
+
+Replies: `Household.rsvp: { [eventId]: { status: "yes" | "maybe" | "no", heads } }`. A missing key
+is "awaiting". `heads` is people actually coming to that event and is **never** written back to the
+planned counts. Only events the household is currently invited to count (`src/lib/invites.ts`).
+The Invitations screen shows planned vs confirmed per event, households grouped by invite
+"package" (their exact event set — reception-only vs all days), and the families still to hear from.
+
+### 4.9 Shagun ledger (Phase 6)
+
+`tenants/{t}/shagun/{id}`: `giverName`, `householdId | null`, `side` (who received it), `eventId`,
+`amountPaise` (int ≥ 0; a gift item may be 0), `kind` (cash / upi / cheque / gift), `notes`.
+Gifts received, kept to return in kind later. **Not** an expense, budget line or balance — no budget
+code reads it. Shows on the household profile when linked. Exportable.
+
+### 4.10 Travel, per person (Phase 6)
+
+`Guest.travel: { arrival, departure }`, each `{ date "YYYY-MM-DD", time "HH:mm", mode, ref, place,
+by }` — wall-clock strings as on the ticket, never Timestamps (viewer-timezone conversion would move
+a pickup). Per person because one family arrives on several trains; entered for several selected
+names at once. `Household.travelNeeded` stays as the planning flag; the Travel screen lists
+travel-needed households with unnamed heads as gaps.
 
 ---
 
@@ -796,6 +834,8 @@ tasks/{taskId}
   categoryId      string | null
   eventId         string | null
   isMilestone     boolean        // surfaces on the planning timeline (§7.1)
+  checklist?      [{ text, done, side: "a" | "b" | null }]   // Phase 6 — samagri lists,
+                                 // "what each side brings"; paste a list, one item per line
   completedAt     timestamp | null
   completedBy     uid | null
   createdBy       uid
@@ -939,9 +979,14 @@ halves have opposite readiness, so shipping them together would mean building ru
 before any real event time exists. `PHASE5.md` Steps 5–6 are the brief; its decision #3 pre-answers
 the offline question (`persistentLocalCache`, not service-worker caching).
 
-**Phase 6 — Deferred**
-AI expense categorisation (§9.1 — reuses the provider module §3.3 introduced in Phase 2), email
-reminders, receipts, RSVP tracking, seating.
+**Phase 6 — Indian-wedding guest operations** *(COMPLETE — `PHASE6.md` is the as-built record)*
+Reshaped for a Hindu wedding run over WhatsApp: Save the Date + Invitation tracking with per-event
+RSVP on the household (§4.8), a shagun ledger (§4.9), per-person arrival/departure (§4.10), ritual
+checklists on tasks (§6), and a fuller per-family / per-person spreadsheet export (§4.6). **Dropped:**
+seating (open buffet seating) and receipts (would need Storage → Blaze).
+
+**Still deferred:** AI expense categorisation (§9.1 — reuses the provider module §3.3 introduced in
+Phase 2) and email task reminders (§9.2).
 
 ---
 

@@ -186,3 +186,16 @@ export const tasksCol = (tenantId: string): CollectionReference =>
 
 export const taskDoc = (tenantId: string, taskId: string): DocumentReference =>
   doc(db, "tenants", tenantId, "tasks", taskId);
+
+// ---- Phase 6: shagun ledger + invite messages ---------------------------------
+
+/** Gifts RECEIVED. Never read by any budget/expense code — see src/types/shagun.ts. */
+export const shagunCol = (tenantId: string): CollectionReference =>
+  collection(db, "tenants", tenantId, "shagun");
+
+export const shagunDoc = (tenantId: string, shagunId: string): DocumentReference =>
+  doc(db, "tenants", tenantId, "shagun", shagunId);
+
+/** The pre-filled WhatsApp text per side/stage. A plain `settings` doc. */
+export const inviteMessagesDoc = (tenantId: string): DocumentReference =>
+  settingsDoc(tenantId, "inviteMessages");

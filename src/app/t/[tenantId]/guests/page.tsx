@@ -19,7 +19,6 @@
 
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import Papa from "papaparse";
 import { SplitPane } from "@/components/ui/SplitPane";
 import {
   addDoc,
@@ -58,12 +57,16 @@ import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import {
   guestDoc,
   guestLogCol,
+  guestsCol,
   guestTargetDoc,
   guestTotalsDoc,
   householdDoc,
   householdsCol,
+  inviteMessagesDoc,
   membershipsCol,
 } from "@/lib/paths";
+import type { InviteUpdate } from "@/components/guests/InviteSection";
+import { INVITE_FILTER_LABELS, type InviteFilter } from "@/lib/invites";
 import {
   activeFilterCount,
   breakdownBy,
@@ -78,7 +81,7 @@ import {
   type BreakdownKey,
   type GuestFilters,
 } from "@/lib/guests";
-import { householdsToCsvRows } from "@/lib/guestCsv";
+import { householdsToCsvRows, peopleToCsvRows, toExcelCsv } from "@/lib/guestCsv";
 import { formatINR } from "@/lib/money";
 import { FALLBACK_COLOUR } from "@/lib/colours";
 import {
@@ -87,10 +90,12 @@ import {
   SIDES,
   TIERS,
   TIER_LABELS,
+  TRAVEL_MODE_LABELS,
   type GuestLogAction,
   type GuestWithId,
   type HouseholdStatus,
   type HouseholdWithId,
+  type InviteMessages,
   type MembershipWithId,
   type Side,
   type Tier,
@@ -117,6 +122,7 @@ interface Loaded {
   households: HouseholdWithId[];
   members: MembershipWithId[];
   targetHeads: number | null;
+  messages: InviteMessages | null;
 }
 
 export default function GuestsPage() {
@@ -142,10 +148,11 @@ export default function GuestsPage() {
   const [targetOverride, setTargetOverride] = useState<number | null | undefined>(undefined);
 
   const load = useCallback(async (): Promise<Loaded> => {
-    const [householdSnap, memberSnap, targetSnap] = await Promise.all([
+    const [householdSnap, memberSnap, targetSnap, messagesSnap] = await Promise.all([
       getDocs(query(householdsCol(tenantId), limit(MAX_HOUSEHOLDS))),
       getDocs(query(membershipsCol(), where("tenantId", "==", tenantId), limit(MAX_MEMBERS))),
       getDoc(guestTargetDoc(tenantId)),
+      getDoc(inviteMessagesDoc(tenantId)),
     ]);
 
     // Sorted in memory, not with orderBy("name"): a Firestore order query
@@ -162,12 +169,37 @@ export default function GuestsPage() {
       households,
       members: memberSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as MembershipWithId),
       targetHeads: Number.isFinite(target) && target > 0 ? target : null,
+      messages: messagesSnap.exists() ? (messagesSnap.data() as InviteMessages) : null,
     };
   }, [tenantId]);
 
   const { data, loading, error, reload } = useLoader(load, "Could not load the guest list.");
 
-  const households = useMemo(() => data?.households ?? [], [data]);
+  // Invite/RSVP taps patch this in-memory copy instead of calling reload():
+  // a reload re-reads every household (up to 500 reads), and ticking replies
+  // for 200 families that way would blow through Spark's 50k/day read
+  // allowance in an afternoon. COST: this is what keeps RSVP entry at one
+  // write and zero reads per tap.
+  const [patches, setPatches] = useState<Record<string, Partial<HouseholdWithId>>>({});
+  const households = useMemo(
+    () => (data?.households ?? []).map((h) => (patches[h.id] ? { ...h, ...patches[h.id] } : h)),
+    [data, patches],
+  );
+
+  // Deep link from the Invitations / Travel / Shagun screens:
+  // /guests?household={id} opens that household's profile once the list has
+  // loaded. Read once, the same lazy-initialiser shape plan/tasks uses for
+  // ?view=, adjusted during render rather than in an effect.
+  const [openId, setOpenId] = useState<string | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("household"),
+  );
+  if (openId && data) {
+    const target = households.find((h) => h.id === openId);
+    setOpenId(null);
+    if (target) setMode({ kind: "view", household: target });
+  }
   const plates = useMemo(() => platesByEvent(events), [events]);
   const targetHeads = targetOverride === undefined ? (data?.targetHeads ?? null) : targetOverride;
 
@@ -413,6 +445,22 @@ export default function GuestsPage() {
     [tenantId, user, households, writeAggregate, writeLog, reload],
   );
 
+  const updateInvite = useCallback(
+    async (household: HouseholdWithId, fields: InviteUpdate) => {
+      await updateDoc(householdDoc(tenantId, household.id), {
+        ...fields,
+        updatedAt: serverTimestamp(),
+      });
+      setPatches((p) => ({ ...p, [household.id]: { ...p[household.id], ...fields } }));
+      setMode((m) =>
+        m.kind === "view" && m.household.id === household.id
+          ? { kind: "view", household: { ...m.household, ...fields } }
+          : m,
+      );
+    },
+    [tenantId],
+  );
+
   const removeHousehold = useCallback(
     async (household: HouseholdWithId) => {
       await deleteDoc(householdDoc(tenantId, household.id));
@@ -427,28 +475,64 @@ export default function GuestsPage() {
     [tenantId, households, writeAggregate, writeLog, reload],
   );
 
-  function exportCsv() {
-    // Client-side only: a Blob and an object URL. No upload, no Storage, no
-    // server — a few hundred rows is nothing to build in the browser.
-    const csv = Papa.unparse(
-      householdsToCsvRows(visible, {
-        sideLabels: { a: sideLabel("a"), b: sideLabel("b") },
-        eventName: (id) => events.find((e) => e.id === id)?.name ?? "",
-      }),
-    );
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `guest-list-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+  const [exporting, setExporting] = useState(false);
+
+  /** Both exports are client-side only: a Blob and an object URL. No upload,
+   *  no Storage, no server — a few hundred rows is nothing to build in the
+   *  browser. Both respect the active filters ("these" vs "all").
+   *  READ COST: the named-guest list (≤500 docs) is read once per export
+   *  click, never on page load. */
+  async function exportCsv(kind: "households" | "people") {
+    setExporting(true);
+    setWriteError(null);
+    try {
+      const guestSnap = await getDocs(query(guestsCol(tenantId), limit(500)));
+      const guests = guestSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as GuestWithId);
+      const sideLabels = { a: sideLabel("a"), b: sideLabel("b") };
+      const eventName = (id: string) => events.find((e) => e.id === id)?.name ?? "";
+      let rows;
+      if (kind === "households") {
+        const namesByHousehold = new Map<string, string[]>();
+        for (const g of [...guests].sort((a, b) => a.name.localeCompare(b.name))) {
+          namesByHousehold.set(g.householdId, [...(namesByHousehold.get(g.householdId) ?? []), g.name]);
+        }
+        rows = householdsToCsvRows(visible, {
+          sideLabels,
+          eventName,
+          events,
+          memberName: (uid) => members.find((m) => m.uid === uid)?.label ?? "",
+          namesByHousehold,
+        });
+      } else {
+        rows = peopleToCsvRows(visible, guests, {
+          sideLabels,
+          eventName,
+          modeLabel: (m) => TRAVEL_MODE_LABELS[m],
+        });
+      }
+      const url = URL.createObjectURL(
+        new Blob([toExcelCsv(rows)], { type: "text/csv;charset=utf-8" }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `guest-${kind}-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("[guests] export failed:", err);
+      setWriteError("Could not build that spreadsheet.");
+    } finally {
+      setExporting(false);
+    }
   }
 
+  // Setup order, not the order ids happen to sit in the household's array —
+  // so the profile, the replies and the WhatsApp {events} text all read
+  // Haldi → Sangeet → Wedding the same way everywhere.
   const eventNamesFor = useCallback(
     (h: HouseholdWithId) =>
-      h.eventIds
-        .map((id) => events.find((e) => e.id === id))
-        .filter((e) => e !== undefined)
+      events
+        .filter((e) => h.eventIds.includes(e.id))
         .map((e) => ({ id: e.id, name: e.name, colour: e.colour, icon: e.icon })),
     [events],
   );
@@ -474,10 +558,13 @@ export default function GuestsPage() {
     const household = mode.household;
     detail = (
       <HouseholdView
+        tenantId={tenantId}
         household={household}
         plates={plates}
         sideLabel={sideLabel(household.side)}
         eventNames={eventNamesFor(household)}
+        messages={data?.messages ?? null}
+        onInviteUpdate={(fields) => updateInvite(household, fields)}
         onEdit={() => setMode({ kind: "form", household })}
         onNames={() => setMode({ kind: "names", household })}
         onBack={() => setMode({ kind: "list" })}
@@ -536,6 +623,24 @@ export default function GuestsPage() {
         <SecondaryButton onClick={() => setMode({ kind: "form" })}>+ Add</SecondaryButton>
       </div>
 
+      {/* Phase 6 screens over the same households. Pills, like Budget's
+          Expenses/Balances — no new tab. */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { href: "/guests/invites", label: "Invitations" },
+          { href: "/guests/travel", label: "Travel" },
+          { href: "/guests/shagun", label: "Shagun" },
+        ].map((l) => (
+          <Link
+            key={l.href}
+            href={tenantHref(tenantId, l.href)}
+            className="flex min-h-[44px] items-center rounded-full border border-stone-300 px-4 text-sm font-medium text-stone-700"
+          >
+            {l.label}
+          </Link>
+        ))}
+      </div>
+
       <FormMessage error={writeError ?? error} />
 
       {loading ? (
@@ -587,6 +692,16 @@ export default function GuestsPage() {
                 }))
               }
             >
+              <ChipRow<InviteFilter>
+                label="Invitation"
+                options={(Object.keys(INVITE_FILTER_LABELS) as InviteFilter[]).map((v) => ({
+                  value: v,
+                  label: INVITE_FILTER_LABELS[v],
+                }))}
+                value={filters.invite}
+                onChange={(invite) => setFilters((f) => ({ ...f, invite }))}
+                allowClear
+              />
               <ChipRow<Tier>
                 label="Tier"
                 options={TIERS.map((t) => ({ value: t, label: TIER_LABELS[t] }))}
@@ -769,17 +884,19 @@ export default function GuestsPage() {
             </Link>
             <button
               type="button"
-              onClick={() => {
-                try {
-                  exportCsv();
-                } catch (err) {
-                  console.error("[guests] export failed:", err);
-                  setWriteError("Could not build that CSV.");
-                }
-              }}
-              className="min-h-[44px] px-2 py-3 text-sm font-medium text-rose-600"
+              disabled={exporting}
+              onClick={() => void exportCsv("households")}
+              className="min-h-[44px] px-2 py-3 text-sm font-medium text-rose-600 disabled:opacity-40"
             >
-              Export {filtering ? "these" : "all"} as CSV
+              Export {filtering ? "these" : "all"} — one row per family
+            </button>
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={() => void exportCsv("people")}
+              className="min-h-[44px] px-2 py-3 text-sm font-medium text-rose-600 disabled:opacity-40"
+            >
+              Export {filtering ? "these" : "all"} — one row per person
             </button>
           </div>
 

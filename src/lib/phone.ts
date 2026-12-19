@@ -61,9 +61,12 @@ export function telHref(phone: string): string | null {
 
 /** WhatsApp deep link (FEATURES.md §5 — realistically where most vendor contact
  *  happens). wa.me takes digits only, no "+", no spaces. */
-export function whatsappHref(phone: string): string | null {
+export function whatsappHref(phone: string, text?: string): string | null {
   const intl = toInternational(phone);
-  return intl ? `https://wa.me/${intl}` : null;
+  if (!intl) return null;
+  // `text` pre-fills the message box; the person still presses send in
+  // WhatsApp themselves. Nothing is ever sent from the app.
+  return text ? `https://wa.me/${intl}?text=${encodeURIComponent(text)}` : `https://wa.me/${intl}`;
 }
 
 /** `mailto:` link, or null when the address obviously isn't one. */

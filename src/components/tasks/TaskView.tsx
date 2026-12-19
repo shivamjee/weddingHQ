@@ -5,8 +5,14 @@
 
 import { PrimaryButton, SecondaryButton } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { ChecklistTicker } from "@/components/tasks/ChecklistEditor";
 import { formatDate } from "@/lib/dates";
-import { TASK_PRIORITY_LABELS, TASK_STATUS_LABELS, type TaskWithId } from "@/types";
+import {
+  TASK_PRIORITY_LABELS,
+  TASK_STATUS_LABELS,
+  type ChecklistItem,
+  type TaskWithId,
+} from "@/types";
 
 export function TaskView({
   task,
@@ -16,6 +22,7 @@ export function TaskView({
   onEdit,
   onRemove,
   onToggleDone,
+  onChecklistChange,
   onBack,
 }: {
   task: TaskWithId;
@@ -25,6 +32,7 @@ export function TaskView({
   onEdit: () => void;
   onRemove: () => void;
   onToggleDone: () => void;
+  onChecklistChange: (items: ChecklistItem[]) => void;
   onBack: () => void;
 }) {
   return (
@@ -42,6 +50,10 @@ export function TaskView({
         </SecondaryButton>
         <SecondaryButton onClick={onRemove}>Remove</SecondaryButton>
       </div>
+
+      {task.checklist && task.checklist.length > 0 ? (
+        <ChecklistTicker items={task.checklist} onChange={onChecklistChange} />
+      ) : null}
 
       <dl className="flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-4">
         <Row label="Status" value={TASK_STATUS_LABELS[task.status]} />

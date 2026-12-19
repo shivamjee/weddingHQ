@@ -224,6 +224,11 @@ there, not in either component, or the two navs will drift.
   swapping the whole screen away — same `isDesktop` + `list`/`detail` shape
   as `guests/page.tsx`, no new mechanism.
 
+- **Guests → Shagun** (`guests/shagun/page.tsx`) — the add/edit form opens via the
+  same `SplitPane` beside the ledger at `lg:+`, full-screen swap below it, exactly like
+  Contacts/Questions. Guests → Invitations and Guests → Travel stay single-column:
+  they are work queues read top to bottom, with nothing to put beside them.
+
 **Deliberately left single-column** (wider shell only, no grid/split): More,
 More → Setup, the `/tenants` picker, Landing, NotInvited. Short settings or
 choice screens — there's nothing on them to put in a second column. Don't
@@ -257,7 +262,8 @@ code — read this before changing anything host-related.
 - **Firebase project:** `weddinghq-d125b` — Spark (free) plan. **Never enable Blaze.**
 - **Firestore location:** `nam5` (US multi-region). **Permanent — cannot be changed** without a
   new project + data migration. Chosen because the primary user is in Phoenix.
-- **Auth:** Google provider only. **Storage is NOT enabled** (receipts are Phase 6).
+- **Auth:** Google provider only. **Storage is NOT enabled** (receipts were dropped in Phase 6 —
+  Storage would need the Blaze plan).
 - **GitHub repo:** `shivamjee/weddingHQ` (note: local folder is `wedding_app`).
 - **Vercel:** auto-deploys `main`. **Production URL: `wedding-hq-ten.vercel.app`.**
 - **Config:** the six `NEXT_PUBLIC_FIREBASE_*` values live in `.env.local` (local) **and** the
@@ -729,11 +735,36 @@ build itself:
 `dueDate`) are deployed to `weddinghq-d125b`. No new Firebase console setup, no new environment
 variables, no new host wiring — this phase never touched hosting or auth.
 
-Still out of scope until their own phase: receipts, Firebase Storage, RSVP, seating and AI expense
+Still out of scope at the end of Phase 5: receipts, Firebase Storage, RSVP, seating and AI expense
 categorisation (Phase 6); email/push task reminders (Phase 6, `FEATURES.md` §9.2 — Vercel Cron plus
-a free email provider, deliberately **not** web push). The categoriser will reuse
+a free email provider, deliberately **not** web push). *(Phase 6 then shipped RSVP and dropped
+seating/receipts — see below.)* The categoriser will reuse
 `src/lib/ai/provider.ts` and the route-handler pattern Phase 2 established rather than building a
 second AI integration.
+
+**Phase 6 — Indian-wedding guest operations is COMPLETE** (`PHASE6.md` is the as-built record —
+read it before touching invitations, RSVP, shagun, travel or checklists). Reshaped from the old
+generic Phase 6 for a Hindu wedding run entirely over WhatsApp:
+- **Invitations** (`/guests/invites` + a block on each household profile): Save the Date and
+  Invitation tracked separately (`Household.saveTheDateSentAt` / `.invitationSentAt`); "Send" opens
+  `wa.me` with the side's text from `settings/inviteMessages` (`{name}`, `{events}`) and marks it
+  sent — the app never sends anything itself. Replies are **per event on the household**
+  (`Household.rsvp[eventId] = {status, heads}`), never rewriting planned counts.
+- **Shagun ledger** (`/guests/shagun`, new `tenants/{t}/shagun` collection, rules shape-checked as
+  money): gifts received, linked to a household when the giver is on the list. Never a budget line.
+- **Per-person travel** (`Guest.travel`, wall-clock `"YYYY-MM-DD"`/`"HH:mm"` strings, never
+  Timestamps): entered from Names (multi-select → Travel), shown as a pickup rota at `/guests/travel`.
+- **Ritual checklists** on tasks (`Task.checklist[]`, each item optionally a side's to provide;
+  paste a list).
+- **Exports**: one row per family and one row per person, UTF-8 BOM for Excel.
+- **Dropped**: seating, receipts. **Still deferred**: AI expense categorisation, email reminders.
+- **Zero-read taps**: invite/RSVP taps, checklist ticks and shagun entries patch in-memory state
+  instead of calling `reload()` — re-reading the list per tap would exceed Spark's daily reads.
+  Keep it that way when adding similar high-frequency controls.
+
+**[MANUAL]:** deploy rules (new `shagun` block, checklist size check) —
+`npx firebase deploy --only firestore:rules --project weddinghq-d125b`. No indexes, env vars or
+console steps.
 
 **Phase 5.5 — Day-of (run sheets, today view, offline) is NEXT and NOT STARTED.** `PHASE5.md` Steps
 5–6 are the brief; its decision #3 pre-answers the offline question (`persistentLocalCache`).

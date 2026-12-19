@@ -31,3 +31,23 @@ export interface GuestTargetSettings {
   updatedAt: Timestamp;
   updatedBy: string; // uid
 }
+
+/**
+ * settings/inviteMessages — the WhatsApp text pre-filled when someone taps
+ * "Send" on a household (Phase 6). One per side and stage, because each
+ * family sends its own guests its own wording (and its own card link — the
+ * Save the Date has a different name order per side).
+ *
+ * Kept in Firestore, member-gated, rather than in code: the per-side Save the
+ * Date links are deliberately not in the browser bundle
+ * (src/app/save-the-date/versions.ts), and this keeps them that way.
+ *
+ * Placeholders: {name} → household name, {events} → the events that household
+ * is invited to ("Haldi, Sangeet and Wedding"). See fillMessage() in
+ * src/lib/invites.ts. Absent → a blank chat is opened.
+ */
+export interface InviteMessages {
+  saveTheDate: { a: string; b: string };
+  invitation: { a: string; b: string };
+  updatedBy?: string; // uid
+}

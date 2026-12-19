@@ -213,3 +213,33 @@ export function milestoneTimeline(tasks: readonly TaskWithId[], now: number): Ti
 
   return { months, hereIndex, unscheduled };
 }
+
+// ---- checklists (Phase 6) ------------------------------------------------------
+
+/**
+ * Turn a pasted list into checklist lines — the samagri list the pandit sends
+ * on WhatsApp, one item per line. Strips the bullets and numbering people type
+ * ("1.", "2)", "-", "•", "*", "✅") and drops blank lines. Order is kept.
+ */
+export function parseChecklistText(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .trim()
+        // A number/letter only counts as numbering when followed by a space,
+        // so "1.5 kg chawal" keeps its quantity.
+        .replace(/^(?:[-*•·–—✅☐☑✔\uFE0F]+\s*|\d+[.)]\s+|[a-z][.)]\s+)/iu, "")
+        .trim(),
+    )
+    .filter((line) => line.length > 0);
+}
+
+/** "3/12" for a row. `total: 0` means the task has no checklist. */
+export function checklistProgress(task: { checklist?: { done: boolean }[] }): {
+  done: number;
+  total: number;
+} {
+  const items = task.checklist ?? [];
+  return { done: items.filter((i) => i.done).length, total: items.length };
+}

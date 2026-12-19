@@ -4,22 +4,27 @@
 // the moment names are requested from parents, and typing 200 households by hand
 // is how this feature dies.
 //
-// Pure functions, no Firebase and no Papa — the caller does the lexing with
-// papaparse and the writing with a batch. That keeps the interesting part (which
-// column is which, what counts as a duplicate, which rows are unusable) unit
-// tested, and makes `mapRows` a genuine DRY RUN: it cannot write anything
+// Pure functions, no Firebase — the caller does the lexing with papaparse and
+// the writing with a batch (Papa is used here only to serialise exports).
+// That keeps the interesting part (which column is which, what counts as a
+// duplicate, which rows are unusable) unit tested, and makes `mapRows` a genuine DRY RUN: it cannot write anything
 // because it cannot reach Firestore.
 //
 // Everything imports as `proposed` (§4.6). A file somebody was handed is a
 // suggestion, not an agreement.
 
+import Papa from "papaparse";
 import { duplicateMatches, nameTokens } from "@/lib/guests";
+import { travelOf } from "@/lib/travel";
 import {
   HOUSEHOLD_STATUSES,
   SIDES,
   TIERS,
+  type GuestTravel,
   type Household,
   type HouseholdStatus,
+  type RsvpEntry,
+  type TravelMode,
   type Side,
   type Tier,
 } from "@/types";
@@ -275,48 +280,192 @@ export function mapRows(
   };
 }
 
-/** Rows for Papa.unparse — a flat sheet a vendor or a hotel can open. One row
- *  per household; event names are joined rather than exploded, because a caterer
- *  wants one line per invitation. */
-export function householdsToCsvRows(
-  households: readonly (Omit<Household, "createdBy" | "createdAt" | "updatedAt"> & {
-    id?: string;
-  })[],
-  context: { sideLabels: Record<Side, string>; eventName: (id: string) => string },
-): Record<string, string | number>[] {
-  return households.map((h) => ({
-    Name: h.name,
-    Side: context.sideLabels[h.side],
-    Tier: h.tier,
-    Status: h.status,
-    Adults: h.adultCount,
-    Children: h.childCount,
-    People: h.adultCount + h.childCount,
-    Events: h.eventIds.map(context.eventName).filter(Boolean).join("; "),
-    Relationship: h.relationship,
-    Phone: h.primaryPhone,
-    Address: h.address,
-    "Travel needed": h.travelNeeded ? "Yes" : "No",
-    Accommodation: h.accommodationNeeded ? "Yes" : "No",
-    Rooms: h.roomsNeeded ?? "",
-    Nights: h.nightsNeeded ?? "",
-    Notes: h.notes,
-  }));
+/** Spreadsheet-friendly yes/no and dates. */
+const yesNo = (b: boolean | undefined) => (b ? "Yes" : "No");
+
+function sentOn(value: unknown): string {
+  // A Firestore Timestamp, or nothing. Duck-typed so this module stays free of
+  // the Firebase SDK and the tests can pass a plain object.
+  const date = (value as { toDate?: () => Date } | null | undefined)?.toDate?.();
+  return date ? date.toISOString().slice(0, 10) : "";
 }
 
-/** One row per NAMED guest, for the caterer's dietary sheet and the seating
- *  chart Phase 6 will want. Households with no names contribute nothing here,
- *  which is why the household export above is the primary one. */
-export function guestsToCsvRows(
-  guests: readonly { name: string; ageGroup: string; dietary: string; householdId: string }[],
-  householdName: (id: string) => string,
-): Record<string, string>[] {
-  return guests.map((g) => ({
-    Name: g.name,
-    Household: householdName(g.householdId),
-    Age: g.ageGroup,
-    Dietary: g.dietary,
-  }));
+function replyCell(entry: RsvpEntry | undefined, invited: boolean): string {
+  if (!invited) return "—";
+  if (!entry) return "Awaiting";
+  if (entry.status === "no") return "Not coming";
+  return `${entry.status === "yes" ? "Coming" : "Maybe"} (${entry.heads})`;
+}
+
+type ExportHousehold = Omit<Household, "createdBy" | "createdAt" | "updatedAt"> & { id?: string };
+
+/**
+ * Rows for Papa.unparse — ONE ROW PER HOUSEHOLD, everything about the
+ * invitation: who, how many, the names (joined), contact details, what was
+ * sent, the reply per event, rooms and gifts.
+ *
+ * The first columns keep the headers the importer recognises (guessMapping),
+ * so an exported sheet can still be re-imported — there is a round-trip test.
+ * Everything after `Notes` is export-only.
+ */
+export function householdsToCsvRows(
+  households: readonly ExportHousehold[],
+  context: {
+    sideLabels: Record<Side, string>;
+    eventName: (id: string) => string;
+    /** Events in Setup order — one reply column each. Omit for no reply columns. */
+    events?: readonly { id: string; name: string }[];
+    memberName?: (uid: string) => string;
+    /** Named guests per household id, already sorted. */
+    namesByHousehold?: ReadonlyMap<string, readonly string[]>;
+  },
+): Record<string, string | number>[] {
+  return households.map((h) => {
+    const names = (h.id && context.namesByHousehold?.get(h.id)) || [];
+    const gift = h.gift ?? { family: 0, male: 0, female: 0, kids: 0 };
+    const roomNights =
+      h.accommodationNeeded && h.nightsNeeded
+        ? Math.max(1, h.roomsNeeded ?? 0) * h.nightsNeeded
+        : "";
+    const row: Record<string, string | number> = {
+      Name: h.name,
+      Side: context.sideLabels[h.side],
+      Tier: h.tier,
+      Status: h.status,
+      Adults: h.adultCount,
+      Children: h.childCount,
+      People: h.adultCount + h.childCount,
+      Events: h.eventIds.map(context.eventName).filter(Boolean).join("; "),
+      Relationship: h.relationship,
+      Phone: h.primaryPhone,
+      Address: h.address,
+      "Travel needed": yesNo(h.travelNeeded),
+      Accommodation: yesNo(h.accommodationNeeded),
+      Rooms: h.roomsNeeded ?? "",
+      Nights: h.nightsNeeded ?? "",
+      Notes: h.notes,
+      // ---- export-only from here ----
+      Email: h.email ?? "",
+      "Whose guests": h.invitedBy ? (context.memberName?.(h.invitedBy) ?? "") : "",
+      "Named people": names.join("; "),
+      "Not yet named": Math.max(0, h.adultCount + h.childCount - names.length),
+      "Room-nights": roomNights,
+      "Save the date sent": sentOn(h.saveTheDateSentAt),
+      "Invitation sent": sentOn(h.invitationSentAt),
+    };
+    for (const event of context.events ?? []) {
+      row[`${event.name} — reply`] = replyCell(h.rsvp?.[event.id], h.eventIds.includes(event.id));
+    }
+    row["Gifts — family"] = gift.family;
+    row["Gifts — male"] = gift.male;
+    row["Gifts — female"] = gift.female;
+    row["Gifts — kids"] = gift.kids;
+    return row;
+  });
+}
+
+type ExportGuest = {
+  name: string;
+  ageGroup: string;
+  dietary: string;
+  householdId: string;
+  phone?: string;
+  email?: string;
+  notes?: string;
+  travel?: Partial<GuestTravel>;
+};
+
+/**
+ * ONE ROW PER PERSON — the sheet for the caterer (dietary), the hotel and the
+ * pickup rota (arrival/departure). Every named guest gets a row carrying their
+ * household's side, events and contact (falling back to the household's
+ * number). A household planned for more people than it has names gets one
+ * extra "N not yet named" row, so the sheet's head count still adds up to the
+ * planned total (FEATURES.md §4.1) instead of silently dropping the unnamed.
+ */
+export function peopleToCsvRows(
+  households: readonly ExportHousehold[],
+  guests: readonly ExportGuest[],
+  context: {
+    sideLabels: Record<Side, string>;
+    eventName: (id: string) => string;
+    modeLabel: (mode: TravelMode) => string;
+  },
+): Record<string, string | number>[] {
+  const byHousehold = new Map<string, ExportGuest[]>();
+  for (const g of guests) {
+    const list = byHousehold.get(g.householdId) ?? [];
+    list.push(g);
+    byHousehold.set(g.householdId, list);
+  }
+
+  const rows: Record<string, string | number>[] = [];
+  for (const h of households) {
+    const base = {
+      Household: h.name,
+      Side: context.sideLabels[h.side],
+      Events: h.eventIds.map(context.eventName).filter(Boolean).join("; "),
+    };
+    const named = [...(h.id ? (byHousehold.get(h.id) ?? []) : [])].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    for (const g of named) {
+      const t = travelOf(g);
+      rows.push({
+        ...base,
+        Name: g.name,
+        Age: g.ageGroup,
+        Phone: g.phone || h.primaryPhone,
+        Email: g.email || h.email || "",
+        Dietary: g.dietary,
+        "Arrival date": t.arrival.date,
+        "Arrival time": t.arrival.time,
+        "Arriving by": t.arrival.mode ? context.modeLabel(t.arrival.mode) : "",
+        "Arrival flight/train": t.arrival.ref,
+        "Arriving at": t.arrival.place,
+        "Picked up by": t.arrival.by,
+        "Departure date": t.departure.date,
+        "Departure time": t.departure.time,
+        "Leaving by": t.departure.mode ? context.modeLabel(t.departure.mode) : "",
+        "Departure flight/train": t.departure.ref,
+        "Leaving from": t.departure.place,
+        "Dropped by": t.departure.by,
+        Notes: g.notes ?? "",
+      });
+    }
+    const unnamed = h.adultCount + h.childCount - named.length;
+    if (unnamed > 0) {
+      rows.push({
+        ...base,
+        Name: `${unnamed} not yet named`,
+        Age: "",
+        Phone: h.primaryPhone,
+        Email: h.email ?? "",
+        Dietary: "",
+        "Arrival date": "",
+        "Arrival time": "",
+        "Arriving by": "",
+        "Arrival flight/train": "",
+        "Arriving at": "",
+        "Picked up by": "",
+        "Departure date": "",
+        "Departure time": "",
+        "Leaving by": "",
+        "Departure flight/train": "",
+        "Leaving from": "",
+        "Dropped by": "",
+        Notes: "",
+      });
+    }
+  }
+  return rows;
+}
+
+/** CSV text Excel opens correctly. Without the byte-order mark, Excel reads a
+ *  UTF-8 file as the local ANSI code page — "₹" and every Hindi name turn into
+ *  mojibake on a Windows laptop. */
+export function toExcelCsv(rows: Record<string, string | number>[]): string {
+  return "\uFEFF" + Papa.unparse(rows);
 }
 
 /** Guard for the status column on import, kept beside the other parsers even

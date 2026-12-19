@@ -13,6 +13,7 @@
 
 import { formatCompact } from "@/lib/money";
 import { householdCostPaise, householdHeads, type PlateByEventId } from "@/lib/guests";
+import { householdReply } from "@/lib/invites";
 import { TIER_LABELS, type HouseholdWithId } from "@/types";
 
 export function HouseholdCard({
@@ -28,6 +29,21 @@ export function HouseholdCard({
 }) {
   const heads = householdHeads(household);
   const cost = householdCostPaise(household, plates);
+  // Where this family is in the WhatsApp pipeline, as one word. Coming/Not
+  // coming beat "Invited", which beats "Save the date sent".
+  const reply = householdReply(household);
+  const stage =
+    reply === "yes"
+      ? { label: "Coming", tone: "bg-emerald-50 text-emerald-700" }
+      : reply === "no"
+        ? { label: "Not coming", tone: "bg-stone-100 text-stone-500" }
+        : reply === "maybe"
+          ? { label: "Maybe", tone: "bg-amber-50 text-amber-700" }
+          : household.invitationSentAt
+            ? { label: "Invited", tone: "bg-sky-50 text-sky-700" }
+            : household.saveTheDateSentAt
+              ? { label: "STD sent", tone: "bg-sky-50 text-sky-700" }
+              : null;
 
   return (
     <li>
@@ -43,6 +59,11 @@ export function HouseholdCard({
               // Visibly not agreed, but still counted everywhere (§4.3).
               <span className="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-500">
                 Proposed
+              </span>
+            ) : null}
+            {stage ? (
+              <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${stage.tone}`}>
+                {stage.label}
               </span>
             ) : null}
           </p>
