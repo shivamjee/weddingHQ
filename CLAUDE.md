@@ -762,9 +762,8 @@ generic Phase 6 for a Hindu wedding run entirely over WhatsApp:
   instead of calling `reload()` — re-reading the list per tap would exceed Spark's daily reads.
   Keep it that way when adding similar high-frequency controls.
 
-**[MANUAL]:** deploy rules (new `shagun` block, checklist size check) —
-`npx firebase deploy --only firestore:rules --project weddinghq-d125b`. No indexes, env vars or
-console steps.
+**[MANUAL] — done (2026-12-19):** rules (new `shagun` block, checklist size check) deployed to
+`weddinghq-d125b`. No indexes, env vars or console steps were needed.
 
 **Phase 5.5 — Day-of (run sheets, today view, offline) is NEXT and NOT STARTED.** `PHASE5.md` Steps
 5–6 are the brief; its decision #3 pre-answers the offline question (`persistentLocalCache`).

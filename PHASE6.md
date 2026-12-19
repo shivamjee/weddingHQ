@@ -66,7 +66,7 @@ Plus: "Invite to all events" shortcut on the household form; an *Invitation* fil
 
 ## Manual steps
 
-- **Deploy rules** (new `shagun` block + checklist check):
+- **Done 2026-12-19.** **Deploy rules** (new `shagun` block + checklist check):
   `npx firebase deploy --only firestore:rules --project weddinghq-d125b`. No new indexes (the only
   new query — shagun by `householdId` — is single-field equality, auto-indexed). No env vars, no
   console setup, no host wiring.
