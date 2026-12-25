@@ -61,7 +61,7 @@ import {
   yesToAll,
 } from "@/lib/invites";
 import { formatDate } from "@/lib/dates";
-import { whatsappHref } from "@/lib/phone";
+import { toInternational, whatsappHref } from "@/lib/phone";
 import { SIDES, type HouseholdWithId, type InviteMessages, type Side } from "@/types";
 
 const MAX_HOUSEHOLDS = 500;
@@ -281,7 +281,13 @@ function SendStage({
                   <p className="text-sm text-stone-500">
                     {householdHeads(h)} people
                     {when ? ` · sent ${formatDate(when)}` : ""}
-                    {!href ? <span className="text-amber-700"> · no phone number</span> : null}
+                    {href ? (
+                      // The full number Send will open, so a wrong country code
+                      // is caught here rather than in WhatsApp.
+                      ` · +${toInternational(h.primaryPhone)}`
+                    ) : (
+                      <span className="text-amber-700"> · no phone number</span>
+                    )}
                   </p>
                 </Link>
                 <div className="flex items-center gap-2">

@@ -41,6 +41,7 @@ import {
   Field,
   FilterPanel,
   FormMessage,
+  PhoneInput,
   PrimaryButton,
   SecondaryButton,
   TextArea,
@@ -130,6 +131,7 @@ export default function ContactsPage() {
     detail = (
       <div className="flex flex-1 flex-col px-5 py-6">
         <ContactForm
+          key={editing?.id ?? "new"}
           existing={editing ?? undefined}
           onDone={() => {
             setEditing(null);
@@ -445,22 +447,11 @@ function ContactForm({
         onChange={(v) => v && setType(v)}
       />
 
-      <Field label="Phone" hint="Any format — 98765 43210, +91 98765 43210, all work.">
-        <TextInput
-          type="tel"
-          inputMode="tel"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          placeholder="98765 43210"
-        />
+      <Field label="Phone">
+        <PhoneInput value={phone} onValueChange={setPhone} />
       </Field>
       <Field label="Other phone (optional)">
-        <TextInput
-          type="tel"
-          inputMode="tel"
-          value={altPhone}
-          onChange={(e) => setAltPhone(e.target.value)}
-        />
+        <PhoneInput value={altPhone} onValueChange={setAltPhone} />
       </Field>
       <Field label="Email (optional)">
         <TextInput

@@ -11,12 +11,14 @@
 //     whole page on focus, which reads as the app jumping about
 //   • the palette is the established warm rose / stone / white one
 
+import { useState } from "react";
 import type {
   ButtonHTMLAttributes,
   InputHTMLAttributes,
   ReactNode,
   TextareaHTMLAttributes,
 } from "react";
+import { COUNTRY_CODES, joinPhone, splitPhone, toInternational } from "@/lib/phone";
 
 const inputClass =
   "min-h-[48px] w-full rounded-xl border border-stone-300 bg-white px-3 text-base text-stone-800 outline-none placeholder:text-stone-300 focus:border-rose-400 disabled:bg-stone-50 disabled:text-stone-400";
@@ -43,6 +45,59 @@ export function Field({
 
 export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={`${inputClass} ${props.className ?? ""}`} />;
+}
+
+/** Country code + number. Saves them together ("+49 151 23456789"), and shows the
+ *  exact number calls and WhatsApp will use (see src/lib/phone.ts). */
+export function PhoneInput({
+  value,
+  onValueChange,
+}: {
+  value: string;
+  onValueChange: (value: string) => void;
+}) {
+  // Kept here, not derived from `value`: the picked country has to survive an
+  // empty number box.
+  const [{ code, local }, setParts] = useState(() => splitPhone(value));
+  function change(nextCode: string, nextLocal: string) {
+    // A full "+49 151…" pasted or typed in picks its own country.
+    const pasted = /^\D*\+/.test(nextLocal) ? splitPhone(nextLocal) : null;
+    const next = pasted?.code
+      ? pasted
+      : { code: pasted ? "" : nextCode, local: nextLocal };
+    setParts(next);
+    onValueChange(joinPhone(next.code, next.local));
+  }
+  const full = toInternational(value);
+  return (
+    <>
+      <span className="flex gap-2">
+        <select
+          aria-label="Country code"
+          value={code}
+          onChange={(e) => change(e.target.value, local)}
+          className={`${inputClass} !w-28 shrink-0`}
+        >
+          {COUNTRY_CODES.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.label}
+            </option>
+          ))}
+          <option value="">Other</option>
+        </select>
+        <TextInput
+          type="tel"
+          inputMode="tel"
+          aria-label="Phone number"
+          value={local}
+          onChange={(e) => change(code, e.target.value)}
+          placeholder={code ? "Number" : "+977 98123 45678"}
+          className="min-w-0"
+        />
+      </span>
+      {full ? <span className="text-xs text-stone-500">Will use +{full}</span> : null}
+    </>
+  );
 }
 
 export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {

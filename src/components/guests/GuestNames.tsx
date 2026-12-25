@@ -29,6 +29,7 @@ import {
   ChipRow,
   Field,
   FormMessage,
+  PhoneInput,
   PrimaryButton,
   SecondaryButton,
   TextInput,
@@ -521,13 +522,7 @@ function GuestForm({
       />
 
       <Field label="Phone" hint="Only if different from the household's own number.">
-        <TextInput
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          type="tel"
-          inputMode="tel"
-          placeholder="98765 43210"
-        />
+        <PhoneInput value={phone} onValueChange={setPhone} />
       </Field>
 
       <Field label="Email" hint="Only if different from the household's own email.">

@@ -33,13 +33,17 @@ type Stage = "envelope" | "intro" | "open";
 const T = {
   envelopeZoom: 2.0, // card is out; envelope flies into the camera
   montage: 2.3, // first photo starts its flight
-  stagger: 0.42, // gap between photos
+  stagger: 0.46, // gap between photos
   flight: 2.4, // one photo's flight, far → past the camera
-  doorsIn: 8.9, // doors fly in as the final frame
-  doorsOpen: 10.4, // …then swing open
-  arch: 10.9, // arch lines draw in
-  content: 11.3, // names, heart fade up
-  done: 11.4, // montage unmounts, page scroll unlocks
+  focus: 8.3, // the last photo (the ring) starts: flies in, holds, flies past
+  focusFlight: 3.4, // …taking this long; the hold is in @keyframes flyFocus
+  doorsIn: 10.8, // doors fly in as the final frame
+  // The music is cued from doorsOpen (see MUSIC_PEAK_AT), so moving this keeps
+  // the doors on the swell. It must stay below MUSIC_PEAK_AT.
+  doorsOpen: 12.3, // …then swing open
+  arch: 12.8, // arch lines draw in
+  content: 13.2, // names, heart fade up
+  done: 13.3, // montage unmounts, page scroll unlocks
 };
 
 // Nudges for guests who aren't sure what to do next, in seconds.
@@ -357,7 +361,7 @@ function Doors() {
 // ─── Montage: confetti + photos flying past the camera ────────────────────
 
 // Hand-placed flight lanes (vw, vh, deg) so photos fan out around the centre
-// rather than stacking. The last one — the ring — flies dead centre.
+// rather than stacking. The last photo (the ring) ignores these: dead centre.
 const LANES: [number, number, number][] = [
   [-22, -14, -6],
   [18, 10, 5],
@@ -372,9 +376,6 @@ const LANES: [number, number, number][] = [
   [-24, 4, -7],
   [8, 18, 3],
   [-14, -10, -4],
-  [22, 8, 6],
-  [-8, -4, -2],
-  [0, 0, 0],
 ];
 const CONFETTI_COLOURS = ["#c9a45c", "#e8cf8f", "#f4ead6", "#9b2240", "#2fa37c"];
 
@@ -382,18 +383,19 @@ function Montage() {
   return (
     <div className={s.montage} aria-hidden>
       {MONTAGE.map((p, i) => {
-        const [x, y, r] = LANES[i % LANES.length];
+        const focus = i === MONTAGE.length - 1;
+        const [x, y, r] = focus ? [0, 0, 0] : LANES[i % LANES.length];
         return (
           <figure
             key={p.src}
-            className={`${s.flyer} ${p.h > p.w ? s.flyerTall : ""}`}
+            className={`${s.flyer} ${p.h > p.w ? s.flyerTall : ""} ${focus ? s.flyerFocus : ""}`}
             style={
               {
                 "--x": `${x}vw`,
                 "--y": `${y}vh`,
                 "--r": `${r}deg`,
-                "--delay": `${T.montage + i * T.stagger}s`,
-                "--flight": `${T.flight}s`,
+                "--delay": `${focus ? T.focus : T.montage + i * T.stagger}s`,
+                "--flight": `${focus ? T.focusFlight : T.flight}s`,
                 aspectRatio: `${p.w} / ${p.h}`,
               } as CSSProperties
             }
@@ -864,10 +866,11 @@ function Gallery({ onReplay }: { onReplay: () => void }) {
             type="button"
             className={s.thumb}
             onClick={() => show(i)}
-            aria-label={`Open photo ${i + 1} of ${GALLERY.length}`}
+            aria-label={`Open photo ${i + 1} of ${GALLERY.length}: ${p.caption}`}
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- plain static files, lazily loaded */}
             <img src={p.src} alt="" width={p.w} height={p.h} loading="lazy" decoding="async" />
+            <span className={s.caption}>{p.caption}</span>
           </button>
         ))}
       </div>
@@ -909,6 +912,7 @@ function Gallery({ onReplay }: { onReplay: () => void }) {
             <div key={p.src} className={s.lightboxSlide} data-backdrop="1">
               {/* eslint-disable-next-line @next/next/no-img-element -- see above */}
               <img src={p.src} alt="" loading="lazy" decoding="async" />
+              <p className={s.caption}>{p.caption}</p>
             </div>
           ))}
         </div>

@@ -27,6 +27,7 @@ import {
   Expander,
   Field,
   FormMessage,
+  PhoneInput,
   PrimaryButton,
   SecondaryButton,
   TextArea,
@@ -345,13 +346,7 @@ export function HouseholdForm({
         ) : null}
 
         <Field label="Phone">
-          <TextInput
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            type="tel"
-            inputMode="tel"
-            placeholder="98765 43210"
-          />
+          <PhoneInput value={phone} onValueChange={setPhone} />
         </Field>
 
         <Field label="Email">

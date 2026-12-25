@@ -95,6 +95,11 @@
 .opened .flyer {
   animation: fly var(--flight) var(--delay) cubic-bezier(0.45, 0.05, 0.75, 0.6) both;
 }
+/* The one photo we linger on. Same flight, with a slow drift in the middle. */
+.opened .flyerFocus {
+  animation-name: flyFocus;
+  animation-timing-function: linear;
+}
 
 .confetti {
   position: absolute;
@@ -747,6 +752,27 @@
   width: 100%;
   height: auto;
 }
+/* Written on the white edge of the print, like a polaroid. */
+.caption {
+  display: block;
+  font-family: var(--font-serif), serif;
+  font-style: italic;
+  font-weight: 500;
+  font-size: 1rem;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+}
+.thumb .caption {
+  padding: 0.45rem 0.35rem 0.4rem;
+  color: var(--base-800);
+}
+.lightboxSlide .caption {
+  flex: none;
+  padding: 0 1rem;
+  font-size: 1.3rem;
+  color: var(--ivory);
+}
 
 /* Full-screen viewer. */
 .lightbox {
@@ -781,13 +807,16 @@
   flex: 0 0 100%;
   min-width: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 0.8rem;
   padding: max(3.5rem, calc(env(safe-area-inset-top) + 3rem)) 0.75rem 0.5rem;
   scroll-snap-align: center;
   scroll-snap-stop: always;
 }
 .lightboxSlide img {
+  min-height: 0; /* shrinks to leave room for the caption */
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
@@ -1250,6 +1279,13 @@
   14% { opacity: 1; }
   78% { opacity: 1; }
   100% { transform: translate(-50%, -50%) translate3d(calc(var(--x) * 2.4), calc(var(--y) * 2.4), 820px) rotate(calc(var(--r) * 2)); opacity: 0; }
+}
+@keyframes flyFocus {
+  0% { transform: translate(-50%, -50%) translateZ(-2200px); opacity: 0; animation-timing-function: cubic-bezier(0.3, 0.4, 0.4, 1); }
+  12% { opacity: 1; }
+  36% { transform: translate(-50%, -50%) translateZ(230px); }
+  74% { transform: translate(-50%, -50%) translateZ(300px); opacity: 1; animation-timing-function: ease-in; }
+  100% { transform: translate(-50%, -50%) translateZ(820px); opacity: 0; }
 }
 @keyframes confettiFall {
   0% { transform: translate3d(0, 0, 0) rotate3d(1, 1, 0, 0deg); opacity: 1; }
