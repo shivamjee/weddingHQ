@@ -102,7 +102,7 @@ export const PHOTOS: Photo[] = [
     src: "/save-the-date/moments/20.jpg",
     w: 750,
     h: 1000,
-    caption: "When in Rome, do as the Khans do",
+    caption: "Purani imaarat, naya pyaar",
   },
   {
     src: "/save-the-date/moments/21.jpg",
