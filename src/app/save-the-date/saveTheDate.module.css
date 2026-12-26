@@ -878,7 +878,7 @@
   margin-top: 0.6rem;
   font-style: italic;
   font-weight: 500;
-  font-size: clamp(2rem, 8.6vw, 3.1rem);
+  font-size: clamp(1.75rem, 8.6vw, 3.1rem);
   line-height: 1.05;
   color: var(--ivory);
 }
@@ -914,7 +914,7 @@
 }
 .heart {
   /* Everything inside is a fraction of --w, so .heartBig is an exact enlargement. */
-  --w: clamp(128px, 40vw, 200px);
+  --w: clamp(112px, 36vw, 185px);
   position: relative;
   width: var(--w);
   aspect-ratio: 100 / 90;
@@ -1065,7 +1065,7 @@
 .panelSlot {
   width: 100%;
   margin-top: 0.6rem;
-  min-height: 46px;
+  min-height: 76px;
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -1088,6 +1088,29 @@
   align-items: center;
   gap: 0.6rem;
   animation: fadeUp 0.9s 0.3s ease-out both;
+}
+
+/* One line, and small enough to stay one line inside the arch on a 320px phone. */
+.venue {
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(0.9rem, 4vw, 1.1rem);
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.showVenue {
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(1.6rem, 7.4vw, 2.4rem);
+  line-height: 1.15;
+}
+.showCity {
+  margin: 0.15rem 0 1.6rem;
+  font-size: clamp(0.85rem, 3.6vw, 1.1rem);
+  letter-spacing: 0.3em;
+  padding-left: 0.3em;
+  text-transform: uppercase;
+  color: var(--gold);
 }
 
 .timer {

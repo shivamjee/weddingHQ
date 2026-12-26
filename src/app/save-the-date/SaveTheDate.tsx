@@ -523,7 +523,7 @@ function Main({
                 onReveal={reveal}
                 onShowAgain={() => setDate("showing")}
               />
-              {/* Fixed height so swapping the link for the countdown doesn't shift the heart. */}
+              {/* Fixed height so swapping the link for the venue and countdown doesn't shift the heart. */}
               <div className={s.panelSlot}>
                 {date === "hidden" && (
                   <button type="button" className={s.revealLink} onClick={reveal}>
@@ -532,6 +532,9 @@ function Main({
                 )}
                 {date === "settled" && (
                   <div className={s.panel}>
+                    <p className={s.venue}>
+                      {WEDDING.venue}, {WEDDING.city}
+                    </p>
                     <Timer />
                   </div>
                 )}
@@ -629,7 +632,7 @@ function HeartDate() {
   );
 }
 
-// The reveal: the heart grows out of the card until the date and countdown are
+// The reveal: the heart grows out of the card until the date, venue and countdown are
 // all there is on screen, then shrinks back into place. It's the same heart
 // drawn larger (every size inside is a fraction of --w), so it lands exactly.
 function DateShow({
@@ -664,6 +667,8 @@ function DateShow({
         <HeartLine />
       </div>
       <div className={s.dateShowTimer}>
+        <p className={s.showVenue}>{WEDDING.venue}</p>
+        <p className={s.showCity}>{WEDDING.city}</p>
         <Timer />
       </div>
     </div>

@@ -13,6 +13,9 @@ export const WEDDING = {
   startsAt: new Date("2027-12-08T00:00:00+05:30"),
   dateLabel: "8 December 2027",
   weekdayLabel: "Wednesday",
+  // Shown only once the date is revealed, like the date itself.
+  venue: "The Wave International",
+  city: "Jamshedpur",
   // YYYYMMDD, all-day: end is the (exclusive) next day.
   calStart: "20271208",
   calEnd: "20271209",
@@ -53,6 +56,7 @@ export function googleCalendarUrl(names: CardNames): string {
     text: `${names.shortNames} — Wedding`,
     dates: `${WEDDING.calStart}/${WEDDING.calEnd}`,
     details: WEDDING.details,
+    location: `${WEDDING.venue}, ${WEDDING.city}, India`,
   });
   return `https://calendar.google.com/calendar/render?${params}`;
 }
@@ -73,6 +77,8 @@ export function icsFile(names: CardNames): string {
     `DTSTART;VALUE=DATE:${WEDDING.calStart}`,
     `DTEND;VALUE=DATE:${WEDDING.calEnd}`,
     `SUMMARY:${names.shortNames} — Wedding`,
+    // Commas are separators in .ics text, so they must be escaped.
+    `LOCATION:${WEDDING.venue}\\, ${WEDDING.city}\\, India`,
     `DESCRIPTION:${WEDDING.details}`,
     "TRANSP:TRANSPARENT",
     "END:VEVENT",

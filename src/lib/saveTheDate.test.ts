@@ -30,6 +30,14 @@ describe("googleCalendarUrl", () => {
   });
 });
 
+describe("venue", () => {
+  it("is the location in both calendars", () => {
+    const place = "The Wave International, Jamshedpur, India";
+    expect(new URL(googleCalendarUrl(SWARA_FIRST)).searchParams.get("location")).toBe(place);
+    expect(icsFile(SWARA_FIRST)).toContain(`LOCATION:${place.replaceAll(",", "\\,")}\r\n`);
+  });
+});
+
 describe("the two versions", () => {
   it("serves Swara first on the link the app opens, and nothing on a guessed id", () => {
     expect(namesForLink(SWARA_FIRST_ID)).toBe(SWARA_FIRST);
