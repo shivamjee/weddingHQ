@@ -914,7 +914,7 @@
 }
 .heart {
   /* Everything inside is a fraction of --w, so .heartBig is an exact enlargement. */
-  --w: clamp(112px, 36vw, 185px);
+  --w: clamp(104px, 34vw, 170px);
   position: relative;
   width: var(--w);
   aspect-ratio: 100 / 90;
@@ -1064,8 +1064,9 @@
 
 .panelSlot {
   width: 100%;
-  margin-top: 0.6rem;
-  min-height: 76px;
+  margin-top: 0.35rem;
+  /* Tallest the settled panel gets at each size, so the heart stays put. */
+  min-height: clamp(84px, 24vw, 98px);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -1086,7 +1087,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.4rem;
   animation: fadeUp 0.9s 0.3s ease-out both;
 }
 
@@ -1098,6 +1099,13 @@
   line-height: 1.15;
   white-space: nowrap;
 }
+.days {
+  margin-top: -0.2rem;
+  font-size: clamp(0.9rem, 4vw, 1.1rem);
+  line-height: 1.15;
+  white-space: nowrap;
+  font-variant-numeric: lining-nums;
+}
 .showVenue {
   font-style: italic;
   font-weight: 500;
@@ -1105,12 +1113,19 @@
   line-height: 1.15;
 }
 .showCity {
-  margin: 0.15rem 0 1.6rem;
+  margin: 0.15rem 0 1rem;
   font-size: clamp(0.85rem, 3.6vw, 1.1rem);
   letter-spacing: 0.3em;
   padding-left: 0.3em;
   text-transform: uppercase;
   color: var(--gold);
+}
+
+.showDays {
+  margin-bottom: 1.2rem;
+  font-size: clamp(1.1rem, 5vw, 1.5rem);
+  line-height: 1.2;
+  font-variant-numeric: lining-nums;
 }
 
 .timer {
