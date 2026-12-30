@@ -16,28 +16,27 @@ export const WEDDING = {
   // Shown only once the date is revealed, like the date itself.
   venue: "The Wave International",
   city: "Jamshedpur",
+  celebrations: "7–8 December",
   // YYYYMMDD, all-day: end is the (exclusive) next day.
   calStart: "20271208",
   calEnd: "20271209",
   details: "Save the date! Formal invitation and details to follow.",
 } as const;
 
-// The card exists in two versions, one per family: whose name comes first, and
-// which days that family's guests are invited for. Both are read from here, so
-// there is one page and one set of code. Which link gets which: save-the-date/versions.ts.
-export type CardNames = { partnerA: string; partnerB: string; shortNames: string; days: string };
+// The card exists in two versions that differ ONLY in whose name comes first.
+// Everything on the page that shows a name reads it from here, so there is one
+// page and one set of code. Which link gets which: save-the-date/versions.ts.
+export type CardNames = { partnerA: string; partnerB: string; shortNames: string };
 
 export const SWARA_FIRST: CardNames = {
   partnerA: "Swara Singh",
   partnerB: "Shivam Jee",
   shortNames: "Swara & Shivam",
-  days: "7–8 December",
 };
 export const SHIVAM_FIRST: CardNames = {
   partnerA: SWARA_FIRST.partnerB,
   partnerB: SWARA_FIRST.partnerA,
   shortNames: "Shivam & Swara",
-  days: "6–8 December",
 };
 
 export type Countdown = { days: number; hours: number; minutes: number; seconds: number };

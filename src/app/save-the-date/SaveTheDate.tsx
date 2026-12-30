@@ -535,7 +535,7 @@ function Main({
                     <p className={s.venue}>
                       {WEDDING.venue}, {WEDDING.city}
                     </p>
-                    <p className={s.days}>Celebrations {names.days}</p>
+                    <p className={s.days}>Celebrations {WEDDING.celebrations}</p>
                     <Timer />
                   </div>
                 )}
@@ -579,7 +579,7 @@ function Main({
       </section>
 
       <Gallery onReplay={onReplay} />
-      {date === "showing" && <DateShow names={names} heart={heart} onDone={() => setDate("settled")} />}
+      {date === "showing" && <DateShow heart={heart} onDone={() => setDate("settled")} />}
     </main>
   );
 }
@@ -637,11 +637,9 @@ function HeartDate() {
 // all there is on screen, then shrinks back into place. It's the same heart
 // drawn larger (every size inside is a fraction of --w), so it lands exactly.
 function DateShow({
-  names,
   heart,
   onDone,
 }: {
-  names: CardNames;
   heart: RefObject<HTMLDivElement | null>;
   onDone: () => void;
 }) {
@@ -672,7 +670,7 @@ function DateShow({
       <div className={s.dateShowTimer}>
         <p className={s.showVenue}>{WEDDING.venue}</p>
         <p className={s.showCity}>{WEDDING.city}</p>
-        <p className={s.showDays}>Celebrations {names.days}</p>
+        <p className={s.showDays}>Celebrations {WEDDING.celebrations}</p>
         <Timer />
       </div>
     </div>

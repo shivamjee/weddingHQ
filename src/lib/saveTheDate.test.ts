@@ -39,10 +39,6 @@ describe("venue", () => {
 });
 
 describe("the two versions", () => {
-  it("gives each family its own days", () => {
-    expect(SHIVAM_FIRST.days).toBe("6–8 December");
-    expect(SWARA_FIRST.days).toBe("7–8 December");
-  });
   it("serves Swara first on the link the app opens, and nothing on a guessed id", () => {
     expect(namesForLink(SWARA_FIRST_ID)).toBe(SWARA_FIRST);
     expect(namesForLink("shivam")).toBeUndefined();

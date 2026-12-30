@@ -9,7 +9,7 @@ import { namesForLink } from "../versions";
 // read cost. Everything it shows is on the card itself.
 //
 // One page, two versions: /save-the-date/{id} decides whose name comes first
-// and which family's days are shown (see ../versions.ts). Everything else is shared, so any edit reaches both.
+// (see ../versions.ts). Everything else is shared, so any edit reaches both.
 
 type Props = {
   params: Promise<{ id: string }>;

@@ -322,8 +322,7 @@ a nicer link: **`https://swara-weds-shivam.vercel.app/save-the-date/{id}`**. The
   domain is ever removed, point it back at `wedding-hq-ten.vercel.app`.
 
 ### Save the Date: two versions, one page
-`/save-the-date/{id}` picks whose name comes first and that family's days (Shivam-first
-6–8 December, Swara-first 7–8 December; the heart says 8 December on both); everything else is shared code
+`/save-the-date/{id}` picks whose name comes first; everything else is shared code
 (`src/app/save-the-date/[id]/page.tsx` → `SaveTheDate.tsx`, names passed as a prop). The ids are
 in `src/app/save-the-date/versions.ts`, which is `server-only` so that one version's page never
 reveals the other's link. Plain `/save-the-date` is a 404 on purpose. Landing and Home open the
