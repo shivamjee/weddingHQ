@@ -40,6 +40,8 @@ everything up to actually spending money.
   preview with duplicate warnings, then commit) and export, a duplicate warning as you type a name,
   and a log of who added or removed whom. Tap any household or name for a profile with one-tap
   call / WhatsApp / email.
+- **Gifts** (under Guests): each side's own list of gifts to give, chosen per family, ticked off as
+  bought, and exported to Excel. The other side can't see it.
 - A light **Home** summary — allocation health, headcount against target, and how many questions
   are still open.
 - Installs to your phone's home screen and opens like a native app (see below).

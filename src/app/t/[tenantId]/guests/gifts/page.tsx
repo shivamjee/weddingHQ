@@ -7,7 +7,8 @@
 // Private to one side, in firestore.rules (src/types/gift.ts).
 //
 // READ COST: the gift list (~10), this side's picks (≤500) and households
-// (≤500) once per visit. Edits patch memory, no re-read.
+// (≤500) once per visit. Edits, bought ticks and the export patch or reuse
+// memory, no re-read.
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
@@ -20,12 +21,20 @@ import {
   SecondaryButton,
   TextInput,
 } from "@/components/ui/form";
-import { readAllPicks, readGiftItems } from "@/lib/giftReads";
-import { giftTotals, type GiftTotal } from "@/lib/gifts";
+import { BoughtToggle } from "@/components/guests/HouseholdGifts";
+import { readAllPicks, readGiftItems, writePick } from "@/lib/giftReads";
+import { giftSheet, giftTotals, type GiftTotal } from "@/lib/gifts";
 import { useLoader } from "@/lib/hooks/useLoader";
 import { giftItemDoc, giftItemsCol, householdsCol } from "@/lib/paths";
 import { tenantHref, useTenant } from "@/lib/tenants/TenantProvider";
-import { SIDES, type GiftItemWithId, type HouseholdWithId, type Side } from "@/types";
+import { toXlsx } from "@/lib/xlsx";
+import {
+  SIDES,
+  type GiftItemWithId,
+  type GiftPick,
+  type HouseholdWithId,
+  type Side,
+} from "@/types";
 
 export default function GiftsPage() {
   const { tenantId, sideLabel, side: mySide } = useTenant();
@@ -61,21 +70,26 @@ function GiftList({ tenantId, side }: { tenantId: string; side: Side }) {
       getDocs(query(householdsCol(tenantId), limit(500))),
     ]);
     const households = hSnap.docs
-      .map((d) => ({ id: d.id, name: (d.data() as HouseholdWithId).name }))
+      .map((d) => {
+        const h = d.data() as HouseholdWithId;
+        return { id: d.id, name: h.name, side: h.side, people: h.adultCount + h.childCount };
+      })
       .sort((a, b) => a.name.localeCompare(b.name));
     return { items, picks, households };
   }, [tenantId, side]);
   const { data, loading, error: loadError } = useLoader(load, "Could not load gifts.");
 
   const [local, setLocal] = useState<GiftItemWithId[] | null>(null);
+  const [localPicks, setLocalPicks] = useState<Map<string, Record<string, GiftPick>> | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const items = useMemo(() => local ?? data?.items ?? [], [local, data]);
+  const picks = localPicks ?? data?.picks;
   const totals = useMemo(
-    () => (data ? giftTotals(items, data.households, data.picks) : []),
-    [items, data],
+    () => (data && picks ? giftTotals(items, data.households, picks) : []),
+    [items, data, picks],
   );
 
   const taken = (candidate: string, exceptId?: string) =>
@@ -131,6 +145,41 @@ function GiftList({ tenantId, side }: { tenantId: string; side: Side }) {
     });
   }
 
+  /** Shown immediately; put back if the write is refused. */
+  async function setBought(householdId: string, giftId: string, pick: GiftPick, bought: boolean) {
+    const put = (value: GiftPick) =>
+      setLocalPicks((prev) => {
+        const next = new Map(prev ?? data?.picks);
+        next.set(householdId, { ...next.get(householdId), [giftId]: value });
+        return next;
+      });
+    put({ ...pick, bought });
+    setError(null);
+    try {
+      await writePick(tenantId, side, householdId, giftId, { ...pick, bought });
+    } catch (err) {
+      console.error("[gifts] bought failed:", err);
+      put(pick);
+      setError("Could not save that change.");
+    }
+  }
+
+  function exportExcel() {
+    if (!data || !picks) return;
+    const rows = giftSheet(items, data.households, picks, side);
+    const widths = [5, 34, 8, ...items.map(() => 14), 30];
+    const url = URL.createObjectURL(
+      new Blob([toXlsx("Gifts", rows, widths)], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `gifts-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   if (loading) return <p className="text-sm text-stone-400">Loading…</p>;
   if (!data) return <FormMessage error={loadError} />;
 
@@ -172,10 +221,17 @@ function GiftList({ tenantId, side }: { tenantId: string; side: Side }) {
               busy={busy}
               onRename={(to) => rename(total.item, to)}
               onRemove={() => void remove(total)}
+              onBought={(householdId, pick, bought) =>
+                void setBought(householdId, total.item.id, pick, bought)
+              }
             />
           ))}
         </ul>
       )}
+
+      {totals.length > 0 ? (
+        <SecondaryButton onClick={exportExcel}>Export to Excel</SecondaryButton>
+      ) : null}
     </>
   );
 }
@@ -186,14 +242,16 @@ function GiftRow({
   busy,
   onRename,
   onRemove,
+  onBought,
 }: {
   tenantId: string;
   total: GiftTotal;
   busy: boolean;
   onRename: (to: string) => Promise<boolean>;
   onRemove: () => void;
+  onBought: (householdId: string, pick: GiftPick, bought: boolean) => void;
 }) {
-  const { item, qty, families } = total;
+  const { item, qty, bought, families } = total;
   const [name, setName] = useState(item.name);
 
   return (
@@ -202,7 +260,11 @@ function GiftRow({
         <summary className="flex min-h-[56px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 truncate font-medium text-stone-800">{item.name}</span>
           <span className="shrink-0 text-sm text-stone-500">
-            {qty} for {families.length} {families.length === 1 ? "family" : "families"}
+            {qty === 0
+              ? "None yet"
+              : bought === qty
+                ? `✓ All ${qty} bought`
+                : `${bought} of ${qty} bought`}
           </span>
         </summary>
         <div className="flex flex-col gap-3 border-t border-stone-100 px-4 py-3">
@@ -232,10 +294,10 @@ function GiftRow({
           {families.length > 0 ? (
             <ul className="flex flex-col">
               {families.map((f) => (
-                <li key={f.id}>
+                <li key={f.id} className="flex items-center gap-3">
                   <Link
                     href={tenantHref(tenantId, `/guests?household=${encodeURIComponent(f.id)}`)}
-                    className="flex min-h-[44px] items-center justify-between gap-3 text-sm text-stone-700"
+                    className="flex min-h-[44px] min-w-0 flex-1 items-center justify-between gap-3 text-sm text-stone-700"
                   >
                     <span className="min-w-0 truncate">{f.name}</span>
                     <span className="shrink-0 text-stone-500">
@@ -244,6 +306,11 @@ function GiftRow({
                         .join(" · ")}
                     </span>
                   </Link>
+                  <BoughtToggle
+                    label={`${item.name} for ${f.name}`}
+                    bought={Boolean(f.pick.bought)}
+                    onChange={(next) => onBought(f.id, f.pick, next)}
+                  />
                 </li>
               ))}
             </ul>

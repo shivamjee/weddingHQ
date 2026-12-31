@@ -11,10 +11,10 @@
 
 import { useCallback, useState } from "react";
 import Link from "next/link";
-import { deleteField, getDoc, setDoc } from "firebase/firestore";
+import { getDoc } from "firebase/firestore";
 import { Checkbox, FormMessage, TextInput } from "@/components/ui/form";
-import { readGiftItems } from "@/lib/giftReads";
-import { giftLines } from "@/lib/gifts";
+import { readGiftItems, writePick } from "@/lib/giftReads";
+import { giftLine } from "@/lib/gifts";
 import { useLoader } from "@/lib/hooks/useLoader";
 import { householdGiftsDoc } from "@/lib/paths";
 import { tenantHref, useTenant } from "@/lib/tenants/TenantProvider";
@@ -48,10 +48,9 @@ export function HouseholdGifts({
 
   if (!data) return <FormMessage error={loadError} />;
   const picks = local ?? data.picks;
-  const lines = giftLines(data.items, picks);
+  const chosen = data.items.filter((i) => picks[i.id]);
 
-  /** Merge-writes one gift, so two people choosing at once don't overwrite each
-   *  other. Shown immediately; put back if the write is refused. */
+  /** Shown immediately; put back if the write is refused. */
   async function save(giftId: string, pick: GiftPick | null) {
     const before = picks[giftId];
     const put = (value: GiftPick | null | undefined) =>
@@ -64,11 +63,7 @@ export function HouseholdGifts({
     put(pick);
     setError(null);
     try {
-      await setDoc(
-        householdGiftsDoc(tenantId, side, householdId),
-        { side, householdId, picks: { [giftId]: pick ?? deleteField() } },
-        { merge: true },
-      );
+      await writePick(tenantId, side, householdId, giftId, pick);
     } catch (err) {
       console.error("[gifts] save failed:", err);
       put(before);
@@ -86,7 +81,7 @@ export function HouseholdGifts({
             onClick={() => setChoosing((c) => !c)}
             className="min-h-[44px] px-2 text-sm font-medium text-rose-600"
           >
-            {choosing ? "Done" : lines.length > 0 ? "Change" : "Choose gifts"}
+            {choosing ? "Done" : chosen.length > 0 ? "Change" : "Choose gifts"}
           </button>
         ) : null}
       </div>
@@ -125,7 +120,10 @@ export function HouseholdGifts({
                     </span>
                     <Step
                       label={`One more ${item.name}`}
-                      onClick={() => void save(item.id, { ...pick, qty: pick.qty + 1 })}
+                      // One more than was bought means there is something left to buy.
+                      onClick={() =>
+                        void save(item.id, { ...pick, qty: pick.qty + 1, bought: false })
+                      }
                     >
                       +
                     </Step>
@@ -146,16 +144,60 @@ export function HouseholdGifts({
             );
           })}
         </ul>
-      ) : lines.length > 0 ? (
-        <ul className="list-disc pl-5 text-sm text-stone-700">
-          {lines.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
+      ) : chosen.length > 0 ? (
+        <ul className="flex flex-col">
+          {chosen.map((item) => {
+            const pick = picks[item.id];
+            return (
+              <li
+                key={item.id}
+                className="flex min-h-[44px] items-center justify-between gap-3 text-sm text-stone-700"
+              >
+                <span className="min-w-0">{giftLine(item, pick)}</span>
+                <BoughtToggle
+                  label={item.name}
+                  bought={Boolean(pick.bought)}
+                  onChange={(bought) => void save(item.id, { ...pick, bought })}
+                />
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="text-sm text-stone-400">Nothing chosen yet.</p>
       )}
     </section>
+  );
+}
+
+/** Shared with Guests → Gifts. The whole 44px height is tappable. */
+export function BoughtToggle({
+  label,
+  bought,
+  onChange,
+}: {
+  label: string;
+  bought: boolean;
+  onChange: (bought: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={`${label} bought`}
+      aria-pressed={bought}
+      onClick={() => onChange(!bought)}
+      className="flex min-h-[44px] shrink-0 items-center"
+    >
+      <span
+        className={`rounded-full border px-3 py-1 text-xs font-medium ${
+          bought
+            ? "border-emerald-600 bg-emerald-50 text-emerald-700"
+            : "border-stone-300 text-stone-500"
+        }`}
+      >
+        {bought ? "✓ Bought" : "To buy"}
+      </span>
+    </button>
   );
 }
 

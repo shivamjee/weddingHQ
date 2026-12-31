@@ -772,7 +772,10 @@ id, so a rename or removal reaches every family with no other write). **Private 
 `firestore.rules`** — the one side split that is a real boundary, not a view filter, and it applies
 to couple and member-admins too (`canSeeGiftsOf()`). Never copy gift data onto `households` or an
 aggregate: both sides can read those. Queries must carry `where("side", "==", …)`. Old household
-documents may still hold an unused `gift` field.
+documents may still hold an unused `gift` field. Each pick carries an optional `bought`, ticked per gift per
+family on the profile or on Guests → Gifts; adding one more of a gift un-ticks it. Guests → Gifts also
+exports a real `.xlsx` (`giftSheet()` + the dependency-free `src/lib/xlsx.ts`), family × gift, green =
+bought, with a "Still to buy" column.
 
 **Phase 5.5 — Day-of (run sheets, today view, offline) is NEXT and NOT STARTED.** `PHASE5.md` Steps
 5–6 are the brief; its decision #3 pre-answers the offline question (`persistentLocalCache`).

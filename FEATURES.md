@@ -780,6 +780,17 @@ The Invitations screen shows planned vs confirmed per event, households grouped 
 Gifts received, kept to return in kind later. **Not** an expense, budget line or balance — no budget
 code reads it. Shows on the household profile when linked. Exportable.
 
+### 4.9a Gifts to give (Phase 6.1)
+
+The opposite of shagun: what each side plans to give. `giftItems/{id}`: `name`, `side` (the giver),
+`order`. `householdGifts/{side}__{householdId}`: `picks: { [giftId]: { qty, note, bought? } }`.
+**Private to the giving side in `firestore.rules`**, including from the couple's other half.
+
+Chosen on a household's profile; Guests → Gifts edits the list for every family at once and shows
+bought against needed. `bought` covers the whole quantity of one gift for one family, so a family's
+saree can be bought and its watch not; part of a quantity cannot be marked. Exports to `.xlsx`: a row
+per family, a column per gift, green = bought, and a "Still to buy" column.
+
 ### 4.10 Travel, per person (Phase 6)
 
 `Guest.travel: { arrival, departure }`, each `{ date "YYYY-MM-DD", time "HH:mm", mode, ref, place,

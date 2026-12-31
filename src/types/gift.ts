@@ -24,6 +24,8 @@ export interface GiftItemWithId extends GiftItem {
 export interface GiftPick {
   qty: number;
   note: string; // "Size M", "Dash & Dot", "Mummy Nalli"
+  /** All `qty` of them are bought. Absent on picks made before this existed. */
+  bought?: boolean;
 }
 
 /**
