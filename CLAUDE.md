@@ -765,6 +765,15 @@ generic Phase 6 for a Hindu wedding run entirely over WhatsApp:
 **[MANUAL] — done (2026-12-19):** rules (new `shagun` block, checklist size check) deployed to
 `weddinghq-d125b`. No indexes, env vars or console steps were needed.
 
+**Phase 6.1 — Gifts we're GIVING** (Guests → Gifts, `/guests/gifts`), replacing Phase 4.3's four
+family/male/female/kids counts. Each side keeps its own gift list (`giftItems`); a household profile
+ticks from it with a quantity and a detail (`householdGifts/{side}__{householdId}`, keyed by gift
+id, so a rename or removal reaches every family with no other write). **Private to the giving side in
+`firestore.rules`** — the one side split that is a real boundary, not a view filter, and it applies
+to couple and member-admins too (`canSeeGiftsOf()`). Never copy gift data onto `households` or an
+aggregate: both sides can read those. Queries must carry `where("side", "==", …)`. Old household
+documents may still hold an unused `gift` field.
+
 **Phase 5.5 — Day-of (run sheets, today view, offline) is NEXT and NOT STARTED.** `PHASE5.md` Steps
 5–6 are the brief; its decision #3 pre-answers the offline question (`persistentLocalCache`).
 

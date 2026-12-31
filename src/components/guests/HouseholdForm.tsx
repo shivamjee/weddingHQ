@@ -106,10 +106,6 @@ export function HouseholdForm({
   const [address, setAddress] = useState(existing?.address ?? "");
   const [phone, setPhone] = useState(existing?.primaryPhone ?? "");
   const [email, setEmail] = useState(existing?.email ?? "");
-  const [giftFamily, setGiftFamily] = useState(String(existing?.gift?.family ?? ""));
-  const [giftMale, setGiftMale] = useState(String(existing?.gift?.male ?? ""));
-  const [giftFemale, setGiftFemale] = useState(String(existing?.gift?.female ?? ""));
-  const [giftKids, setGiftKids] = useState(String(existing?.gift?.kids ?? ""));
   const [notes, setNotes] = useState(existing?.notes ?? "");
 
   const [busy, setBusy] = useState(false);
@@ -159,12 +155,6 @@ export function HouseholdForm({
         address: address.trim(),
         primaryPhone: phone.trim(),
         email: email.trim(),
-        gift: {
-          family: parseCount(giftFamily),
-          male: parseCount(giftMale),
-          female: parseCount(giftFemale),
-          kids: parseCount(giftKids),
-        },
         notes: notes.trim(),
       });
     } catch (err) {
@@ -361,37 +351,6 @@ export function HouseholdForm({
         <Field label="Address" hint="Only needed when invitations are printed.">
           <TextArea value={address} onChange={(e) => setAddress(e.target.value)} rows={2} />
         </Field>
-
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Gifts — family">
-            <TextInput
-              value={giftFamily}
-              onChange={(e) => setGiftFamily(e.target.value)}
-              inputMode="numeric"
-            />
-          </Field>
-          <Field label="Gifts — male">
-            <TextInput
-              value={giftMale}
-              onChange={(e) => setGiftMale(e.target.value)}
-              inputMode="numeric"
-            />
-          </Field>
-          <Field label="Gifts — female">
-            <TextInput
-              value={giftFemale}
-              onChange={(e) => setGiftFemale(e.target.value)}
-              inputMode="numeric"
-            />
-          </Field>
-          <Field label="Gifts — kids">
-            <TextInput
-              value={giftKids}
-              onChange={(e) => setGiftKids(e.target.value)}
-              inputMode="numeric"
-            />
-          </Field>
-        </div>
 
         <Field label="Notes">
           <TextArea value={notes} onChange={(e) => setNotes(e.target.value)} />

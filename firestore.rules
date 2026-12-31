@@ -60,6 +60,16 @@ service cloud.firestore {
         && get(myMembershipPath(tenantId)).data.role == "couple";
     }
 
+    // Gifts we plan to GIVE are the one thing hidden between the two sides, so
+    // this is a real boundary, not a view filter. A member — admin or couple
+    // included — sees only their own side's. An admin who is NOT a member of
+    // the wedding can still reach both, like everything else.
+    function canSeeGiftsOf(tenantId, side) {
+      return isTenantMember(tenantId)
+        ? get(myMembershipPath(tenantId)).data.side == side
+        : isAdmin();
+    }
+
     // Global admin. Uses .get(key, default) so a legacy user doc without the
     // field reads as false rather than erroring the whole rule.
     function isAdmin() {
@@ -432,6 +442,36 @@ service cloud.firestore {
         allow read: if isTenantMember(tenantId) || isAdmin();
         allow create, update: if (isTenantMember(tenantId) || isAdmin()) && validShagun();
         allow delete: if isTenantMember(tenantId) || isAdmin();
+      }
+
+      // ---- gifts to GIVE ----------------------------------------------------
+      // PRIVATE TO ONE SIDE — see canSeeGiftsOf(). Kept out of `households`
+      // because rules cannot hide one field of a readable document.
+      // Queries must filter on `side`; anything wider is denied outright.
+      match /giftItems/{giftId} {
+        allow read, delete: if canSeeGiftsOf(tenantId, resource.data.side);
+        allow create: if canSeeGiftsOf(tenantId, request.resource.data.side)
+          && validGiftItem();
+        allow update: if canSeeGiftsOf(tenantId, resource.data.side)
+          && request.resource.data.side == resource.data.side
+          && validGiftItem();
+
+        function validGiftItem() {
+          let d = request.resource.data;
+          return d.side in ["a", "b"] && d.name is string && d.name.size() > 0;
+        }
+      }
+
+      // Id is {side}__{householdId} (householdGiftsId() in tenantIds.ts). `get`
+      // reads the side off the id so that fetching a family with no gifts yet
+      // is "not found" rather than "denied".
+      match /householdGifts/{docId} {
+        allow get, delete: if canSeeGiftsOf(tenantId, docId[0:1]);
+        allow list: if canSeeGiftsOf(tenantId, resource.data.side);
+        allow create, update: if canSeeGiftsOf(tenantId, request.resource.data.side)
+          && request.resource.data.side in ["a", "b"]
+          && docId == request.resource.data.side + "__" + request.resource.data.householdId
+          && request.resource.data.picks is map;
       }
     }
 

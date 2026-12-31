@@ -17,7 +17,12 @@ import {
   type DocumentReference,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import { budgetAllocationId, budgetTotalsId, membershipId } from "@/lib/tenantIds";
+import {
+  budgetAllocationId,
+  budgetTotalsId,
+  householdGiftsId,
+  membershipId,
+} from "@/lib/tenantIds";
 import type { Side } from "@/types/common";
 
 export {
@@ -199,3 +204,22 @@ export const shagunDoc = (tenantId: string, shagunId: string): DocumentReference
 /** The pre-filled WhatsApp text per side/stage. A plain `settings` doc. */
 export const inviteMessagesDoc = (tenantId: string): DocumentReference =>
   settingsDoc(tenantId, "inviteMessages");
+
+// ---- gifts we plan to GIVE -----------------------------------------------------
+// SECURITY: private to the giving side in firestore.rules. See src/types/gift.ts.
+
+export const giftItemsCol = (tenantId: string): CollectionReference =>
+  collection(db, "tenants", tenantId, "giftItems");
+
+export const giftItemDoc = (tenantId: string, giftId: string): DocumentReference =>
+  doc(db, "tenants", tenantId, "giftItems", giftId);
+
+export const householdGiftsCol = (tenantId: string): CollectionReference =>
+  collection(db, "tenants", tenantId, "householdGifts");
+
+export const householdGiftsDoc = (
+  tenantId: string,
+  side: Side,
+  householdId: string,
+): DocumentReference =>
+  doc(db, "tenants", tenantId, "householdGifts", householdGiftsId(side, householdId));

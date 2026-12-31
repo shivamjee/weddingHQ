@@ -69,3 +69,4 @@ export {
 } from "./task";
 export type { Shagun, ShagunWithId, ShagunKind } from "./shagun";
 export { SHAGUN_KINDS, SHAGUN_KIND_LABELS } from "./shagun";
+export type { GiftItem, GiftItemWithId, GiftPick, HouseholdGifts } from "./gift";

@@ -4,7 +4,6 @@ import {
   breakdownBy,
   duplicateMatches,
   filterHouseholds,
-  giftCounts,
   guestTotalsFrom,
   householdCostPaise,
   householdHeads,
@@ -40,7 +39,6 @@ type H = {
   accommodationNeeded: boolean;
   roomsNeeded: number | null;
   nightsNeeded: number | null;
-  gift?: { family: number; male: number; female: number; kids: number };
 };
 
 // Spread-defaults builder, so each test states only the fields it cares about.
@@ -167,18 +165,6 @@ describe("summarise", () => {
     );
     expect(summary).toMatchObject({ roomsNeeded: 0, nightsNeeded: 3 });
   });
-
-  it("sums gift counts across households, and a household with no gift field contributes zeros", () => {
-    const summary = summarise(
-      [
-        h({ id: "1", gift: { family: 2, male: 1, female: 1, kids: 0 } }),
-        h({ id: "2", gift: { family: 1, male: 0, female: 2, kids: 3 } }),
-        h({ id: "3" }), // no `gift` at all — must not produce NaN
-      ],
-      PLATES,
-    );
-    expect(summary.gifts).toEqual({ family: 3, male: 1, female: 3, kids: 3, total: 10 });
-  });
 });
 
 describe("movedCounts", () => {
@@ -190,22 +176,6 @@ describe("movedCounts", () => {
 
   it("is zero/zero for an empty selection", () => {
     expect(movedCounts([])).toEqual({ adultCount: 0, childCount: 0 });
-  });
-});
-
-describe("giftCounts", () => {
-  it("is all zeros when a household has no gift field", () => {
-    expect(giftCounts({})).toEqual({ family: 0, male: 0, female: 0, kids: 0, total: 0 });
-  });
-
-  it("reads the four buckets and totals them", () => {
-    expect(giftCounts({ gift: { family: 2, male: 1, female: 1, kids: 4 } })).toEqual({
-      family: 2,
-      male: 1,
-      female: 1,
-      kids: 4,
-      total: 8,
-    });
   });
 });
 

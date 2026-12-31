@@ -10,13 +10,14 @@ import { useCallback, type ReactNode } from "react";
 import { getDocs, limit, query, where } from "firebase/firestore";
 import { ActionLink, OptionMark, PrimaryButton, SecondaryButton } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HouseholdGifts } from "@/components/guests/HouseholdGifts";
 import { InviteSection, type InviteUpdate } from "@/components/guests/InviteSection";
 import { useLoader } from "@/lib/hooks/useLoader";
 import { tenantHref } from "@/lib/tenants/TenantProvider";
 import { shagunCol } from "@/lib/paths";
 import { formatINR, toPaise } from "@/lib/money";
 import { formatPhone, mailtoHref, telHref, whatsappHref } from "@/lib/phone";
-import { giftCounts, householdCostPaise, householdHeads, type PlateByEventId } from "@/lib/guests";
+import { householdCostPaise, householdHeads, type PlateByEventId } from "@/lib/guests";
 import {
   HOUSEHOLD_STATUS_LABELS,
   SHAGUN_KIND_LABELS,
@@ -51,7 +52,6 @@ export function HouseholdView({
 }) {
   const heads = householdHeads(household);
   const cost = householdCostPaise(household, plates);
-  const gifts = giftCounts(household);
   const tel = telHref(household.primaryPhone);
   const wa = whatsappHref(household.primaryPhone);
   const mail = mailtoHref(household.email ?? "");
@@ -106,19 +106,6 @@ export function HouseholdView({
           </Row>
         ) : null}
 
-        {gifts.total > 0 ? (
-          <Row label="Gifts">
-            {[
-              gifts.family > 0 ? `${gifts.family} family` : null,
-              gifts.male > 0 ? `${gifts.male} male` : null,
-              gifts.female > 0 ? `${gifts.female} female` : null,
-              gifts.kids > 0 ? `${gifts.kids} kids` : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </Row>
-        ) : null}
-
         {household.address ? <Row label="Address">{household.address}</Row> : null}
 
         {household.notes ? <Row label="Notes">{household.notes}</Row> : null}
@@ -129,6 +116,13 @@ export function HouseholdView({
         events={eventNames}
         messages={messages}
         onUpdate={onInviteUpdate}
+      />
+
+      <HouseholdGifts
+        key={household.id}
+        tenantId={tenantId}
+        householdId={household.id}
+        householdSide={household.side}
       />
 
       <ShagunReceived tenantId={tenantId} householdId={household.id} />

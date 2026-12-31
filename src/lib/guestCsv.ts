@@ -316,13 +316,15 @@ export function householdsToCsvRows(
     /** Events in Setup order — one reply column each. Omit for no reply columns. */
     events?: readonly { id: string; name: string }[];
     memberName?: (uid: string) => string;
+    /** The exporter's OWN side's gifts, as text — never the other side's. Omit
+     *  for no column. */
+    giftsFor?: (householdId: string) => string;
     /** Named guests per household id, already sorted. */
     namesByHousehold?: ReadonlyMap<string, readonly string[]>;
   },
 ): Record<string, string | number>[] {
   return households.map((h) => {
     const names = (h.id && context.namesByHousehold?.get(h.id)) || [];
-    const gift = h.gift ?? { family: 0, male: 0, female: 0, kids: 0 };
     const roomNights =
       h.accommodationNeeded && h.nightsNeeded
         ? Math.max(1, h.roomsNeeded ?? 0) * h.nightsNeeded
@@ -356,10 +358,7 @@ export function householdsToCsvRows(
     for (const event of context.events ?? []) {
       row[`${event.name} — reply`] = replyCell(h.rsvp?.[event.id], h.eventIds.includes(event.id));
     }
-    row["Gifts — family"] = gift.family;
-    row["Gifts — male"] = gift.male;
-    row["Gifts — female"] = gift.female;
-    row["Gifts — kids"] = gift.kids;
+    if (context.giftsFor) row["Gifts"] = (h.id && context.giftsFor(h.id)) || "";
     return row;
   });
 }

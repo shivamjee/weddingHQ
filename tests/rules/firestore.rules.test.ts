@@ -18,7 +18,7 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
-import { budgetAllocationId, budgetTotalsId, membershipId } from "@/lib/tenantIds";
+import { budgetAllocationId, budgetTotalsId, householdGiftsId, membershipId } from "@/lib/tenantIds";
 
 // Emulator-backed proof that firestore.rules holds. Run via `npm run test:rules`
 // (starts the Firestore emulator around Vitest).
@@ -804,6 +804,86 @@ describe("shagun (Phase 6) — money-shaped, member-writable", () => {
       await assertFails(getDocs(collection(db, "tenants", T1, "shagun")));
       await assertFails(setDoc(doc(db, "tenants", T1, "shagun", "s9"), gift));
     }
+  });
+});
+
+describe("gifts to give — private to one side", () => {
+  const saree = { name: "Saree", side: "a", order: 1 };
+  const picks = { side: "a", householdId: "h1", picks: { g1: { qty: 1, note: "" } } };
+  const item = (db: ReturnType<typeof authed>) => doc(db, "tenants", T1, "giftItems", "g1");
+  const given = (db: ReturnType<typeof authed>, side: "a" | "b" = "a") =>
+    doc(db, "tenants", T1, "householdGifts", householdGiftsId(side, "h1"));
+  const listOf = (db: ReturnType<typeof authed>, name: string, side: string) =>
+    getDocs(query(collection(db, "tenants", T1, name), where("side", "==", side)));
+
+  async function seed() {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "tenants", T1, "giftItems", "g1"), saree);
+      await setDoc(
+        doc(ctx.firestore(), "tenants", T1, "householdGifts", householdGiftsId("a", "h1")),
+        picks,
+      );
+    });
+  }
+
+  it("the giving side can add, pick, rename, list and remove", async () => {
+    const db = authed(T1_FAMILY);
+    await assertSucceeds(setDoc(item(db), saree));
+    await assertSucceeds(getDoc(given(db))); // nothing there yet — still readable
+    await assertSucceeds(setDoc(given(db), picks, { merge: true }));
+    await assertSucceeds(updateDoc(item(db), { name: "Silk saree" }));
+    await assertSucceeds(listOf(db, "giftItems", "a"));
+    await assertSucceeds(listOf(db, "householdGifts", "a"));
+    await assertSucceeds(deleteDoc(item(db)));
+  });
+
+  it("the other side can neither read nor write them", async () => {
+    await seed();
+    const db = authed(INVITEE); // side b
+    await assertFails(getDoc(item(db)));
+    await assertFails(getDoc(given(db)));
+    await assertFails(listOf(db, "giftItems", "a"));
+    await assertFails(listOf(db, "householdGifts", "a"));
+    await assertFails(getDocs(collection(db, "tenants", T1, "giftItems")));
+    await assertFails(getDocs(collection(db, "tenants", T1, "householdGifts")));
+    await assertFails(updateDoc(item(db), { name: "x" }));
+    await assertFails(updateDoc(item(db), { side: "b" }));
+    await assertFails(setDoc(given(db), picks));
+    await assertFails(deleteDoc(given(db)));
+    // …but keeps its own, for the very same family.
+    await assertSucceeds(setDoc(given(db, "b"), { ...picks, side: "b" }));
+  });
+
+  it("couple see their own side only; an admin who is a member is no exception", async () => {
+    await seed();
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "users", INVITEE.uid), { email: INVITEE.email, isAdmin: true });
+      await setDoc(
+        doc(ctx.firestore(), "memberships", mid(T1, INVITEE.email)),
+        { role: "couple" },
+        { merge: true },
+      );
+    });
+    await assertFails(getDoc(given(authed(INVITEE))));
+    await assertFails(listOf(authed(T1_COUPLE), "giftItems", "b"));
+    await assertSucceeds(listOf(authed(T1_COUPLE), "giftItems", "a"));
+  });
+
+  it("the other wedding, a stranger and an unauthenticated caller are denied", async () => {
+    await seed();
+    for (const db of [
+      authed(T2_COUPLE),
+      authed(STRANGER),
+      testEnv.unauthenticatedContext().firestore(),
+    ]) {
+      await assertFails(getDoc(item(db)));
+      await assertFails(listOf(db, "householdGifts", "a"));
+      await assertFails(setDoc(given(db), picks));
+    }
+  });
+
+  it("rejects a document id that disagrees with its side or family", async () => {
+    await assertFails(setDoc(given(authed(T1_FAMILY)), { ...picks, householdId: "h2" }));
   });
 });
 

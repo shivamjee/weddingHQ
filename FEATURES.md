@@ -571,7 +571,6 @@ households/{householdId}
   address             string        // optional until invitations are printed
   primaryPhone        string
   email               string?       // Phase 3.1; absent on older docs, read as ?? ""
-  gift                { family, male, female, kids: number }?  // Phase 4.3; absent on older docs, read as all-zero
   notes               string
   createdBy           uid
   createdAt           timestamp

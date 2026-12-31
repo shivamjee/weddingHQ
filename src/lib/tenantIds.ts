@@ -65,6 +65,12 @@ export function budgetTotalsId(side: Side): string {
   return `${BUDGET_TOTALS_PREFIX}${side}`;
 }
 
+/** householdGifts/{side}__{householdId} — `side` is the side GIVING. The rules
+ *  read the side off the id, so a family with no gifts yet can still be fetched. */
+export function householdGiftsId(side: Side, householdId: string): string {
+  return `${side}__${householdId}`;
+}
+
 /**
  * Turn a human name into a readable, URL- and path-safe id ("Shivam & Swara" →
  * "shivam-swara", "Per-plate Food" → "per-plate-food").

@@ -82,29 +82,6 @@ export function householdCostPaise(h: PlannedHousehold, plates: PlateByEventId):
   return toPaise(householdHeads(h) * perHead);
 }
 
-/** Gift planning totals, one bucket per recipient category. A household with
- *  no `gift` field contributes zeros, not `NaN` — same rule as every other
- *  optional count in this module. */
-export interface GiftCounts {
-  family: number;
-  male: number;
-  female: number;
-  kids: number;
-  total: number;
-}
-
-/** A household's gift counts, or all zeros if it has none. */
-export function giftCounts(h: {
-  gift?: { family: number; male: number; female: number; kids: number };
-}): GiftCounts {
-  const g = h.gift;
-  const family = count(g?.family);
-  const male = count(g?.male);
-  const female = count(g?.female);
-  const kids = count(g?.kids);
-  return { family, male, female, kids, total: family + male + female + kids };
-}
-
 /** Every number the Guests screen puts on the screen, for whatever set of
  *  households it was handed. A filtered view is `summarise(filterHouseholds(…))`,
  *  which is how "every count respects the active filters" stays true by
@@ -121,7 +98,6 @@ export interface GuestSummary {
   roomsNeeded: number;
   nightsNeeded: number;
   travelHouseholds: number;
-  gifts: GiftCounts;
 }
 
 type Summarisable = PlannedHousehold & {
@@ -129,7 +105,6 @@ type Summarisable = PlannedHousehold & {
   travelNeeded?: boolean;
   roomsNeeded?: number | null;
   nightsNeeded?: number | null;
-  gift?: { family: number; male: number; female: number; kids: number };
 };
 
 export function summarise(
@@ -143,10 +118,6 @@ export function summarise(
   let rooms = 0;
   let nights = 0;
   let travel = 0;
-  let giftFamily = 0;
-  let giftMale = 0;
-  let giftFemale = 0;
-  let giftKids = 0;
 
   for (const h of households) {
     adults += count(h.adultCount);
@@ -163,11 +134,6 @@ export function summarise(
       // silently erase real demand.
       nights += Math.max(1, count(h.roomsNeeded)) * count(h.nightsNeeded);
     }
-    const g = giftCounts(h);
-    giftFamily += g.family;
-    giftMale += g.male;
-    giftFemale += g.female;
-    giftKids += g.kids;
   }
 
   return {
@@ -180,13 +146,6 @@ export function summarise(
     roomsNeeded: rooms,
     nightsNeeded: nights,
     travelHouseholds: travel,
-    gifts: {
-      family: giftFamily,
-      male: giftMale,
-      female: giftFemale,
-      kids: giftKids,
-      total: giftFamily + giftMale + giftFemale + giftKids,
-    },
   };
 }
 

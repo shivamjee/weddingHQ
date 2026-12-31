@@ -82,6 +82,8 @@ import {
   type GuestFilters,
 } from "@/lib/guests";
 import { householdsToCsvRows, peopleToCsvRows, toExcelCsv } from "@/lib/guestCsv";
+import { readAllPicks, readGiftItems } from "@/lib/giftReads";
+import { giftLines } from "@/lib/gifts";
 import { formatINR } from "@/lib/money";
 import { FALLBACK_COLOUR } from "@/lib/colours";
 import {
@@ -91,6 +93,7 @@ import {
   TIERS,
   TIER_LABELS,
   TRAVEL_MODE_LABELS,
+  type GiftPick,
   type GuestLogAction,
   type GuestWithId,
   type HouseholdStatus,
@@ -480,7 +483,8 @@ export default function GuestsPage() {
   /** Both exports are client-side only: a Blob and an object URL. No upload,
    *  no Storage, no server — a few hundred rows is nothing to build in the
    *  browser. Both respect the active filters ("these" vs "all").
-   *  READ COST: the named-guest list (≤500 docs) is read once per export
+   *  READ COST: the named-guest list (≤500 docs, plus this side's gifts for
+   *  the per-family sheet) is read once per export
    *  click, never on page load. */
   async function exportCsv(kind: "households" | "people") {
     setExporting(true);
@@ -496,7 +500,12 @@ export default function GuestsPage() {
         for (const g of [...guests].sort((a, b) => a.name.localeCompare(b.name))) {
           namesByHousehold.set(g.householdId, [...(namesByHousehold.get(g.householdId) ?? []), g.name]);
         }
+        // Own side only — the rules would refuse the other side's anyway.
+        const [giftItems, picks] = mySide
+          ? await Promise.all([readGiftItems(tenantId, mySide), readAllPicks(tenantId, mySide)])
+          : [[], new Map<string, Record<string, GiftPick>>()];
         rows = householdsToCsvRows(visible, {
+          giftsFor: mySide ? (id) => giftLines(giftItems, picks.get(id) ?? {}).join("; ") : undefined,
           sideLabels,
           eventName,
           events,
@@ -629,6 +638,7 @@ export default function GuestsPage() {
         {[
           { href: "/guests/invites", label: "Invitations" },
           { href: "/guests/travel", label: "Travel" },
+          { href: "/guests/gifts", label: "Gifts" },
           { href: "/guests/shagun", label: "Shagun" },
         ].map((l) => (
           <Link
@@ -805,13 +815,6 @@ export default function GuestsPage() {
               <p className="mt-1 text-sm text-stone-500">
                 {summary.accommodationHouseholds} need a room ({summary.roomsNeeded} rooms,{" "}
                 {summary.nightsNeeded} room-nights) · {summary.travelHouseholds} need travel
-              </p>
-            ) : null}
-            {summary.gifts.total > 0 ? (
-              <p className="mt-1 text-sm text-stone-500">
-                {summary.gifts.total} {summary.gifts.total === 1 ? "gift" : "gifts"} planned (
-                {summary.gifts.family} family, {summary.gifts.male} male, {summary.gifts.female}{" "}
-                female, {summary.gifts.kids} kids)
               </p>
             ) : null}
           </section>
