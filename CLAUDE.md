@@ -778,12 +778,12 @@ exports a real `.xlsx` (`giftSheet()` + the dependency-free `src/lib/xlsx.ts`), 
 bought, with a "Still to buy" column.
 
 **Expenses private per side + dollar entry** (2027-01-01). Expenses and Balances show only what the
-viewer's side is part of (payer or share), couple and admins included; budget totals still include
+viewer's side is part of (payer or share), couple and member-admins included; budget totals still include
 everything, by choice. A **view filter**, not rules: `writeExpenseAggregates()` needs the FULL list,
 so filter only what is rendered (`isVisibleToSide()`), never what is passed to the writer. Balances
 uses `visibleTransfers()`: simplified within a side, person-to-person across sides. New expenses
-default to one person, the current user. An admin login that isn't a member is matched to the
-member with the same first name (`memberFor()`); no match means nobody is pre-selected. Dollar entry converts once at save; `Expense.usd` is a
+default to one person, the current user. An admin who isn't a member is never mapped to a
+person (user decision — don't match by name): they see every expense and must pick who bears it. Dollar entry converts once at save; `Expense.usd` is a
 record only (`FEATURES.md` §1.4).
 
 **Phase 5.5 — Day-of (run sheets, today view, offline) is NEXT and NOT STARTED.** `PHASE5.md` Steps

@@ -79,8 +79,8 @@ export function ExpenseForm({
   categories: readonly CategoryWithId[];
   events: readonly EventWithId[];
   members: readonly { uid: string; label: string }[];
-  /** The member this user is, or null if unknown — then nobody is pre-selected
-   *  and Save waits for a pick, rather than charging someone with no side. */
+  /** Null for an admin who isn't a member: admin is not a person in the wedding,
+   *  so nobody is pre-selected and Save waits for a pick. */
   currentUid: string | null;
   budgetAllocations: readonly BudgetAllocationWithId[];
   sideByUid: Record<string, Side>;
@@ -362,13 +362,13 @@ export function ExpenseForm({
         onOverridesChange={setOverrides}
       />
 
-      {mySide && amountPaise > 0 && involved.length > 0 ? (
+      {amountPaise > 0 && involved.length > 0 ? (
         <p className="rounded-xl bg-stone-100 px-3 py-2 text-sm text-stone-600">
           {onlySide === null
             ? "Both sides will see this expense."
-            : onlySide === mySide
-              ? `Only ${sideLabel(mySide)}'s side will see this expense.`
-              : `Only ${sideLabel(onlySide)}'s side will see this expense. It won't show in your list after you save.`}
+            : `Only ${sideLabel(onlySide)}'s side will see this expense.${
+                mySide && onlySide !== mySide ? " It won't show in your list after you save." : ""
+              }`}
         </p>
       ) : null}
 

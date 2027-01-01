@@ -23,7 +23,7 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 import { tenantHref, useTenant } from "@/lib/tenants/TenantProvider";
 import { useLoader } from "@/lib/hooks/useLoader";
 import { writeExpenseAggregates } from "@/lib/aggregateWriter";
-import { isVisibleToSide, memberFor, visibleTransfers, type Transfer } from "@/lib/expenses";
+import { isVisibleToSide, visibleTransfers, type Transfer } from "@/lib/expenses";
 import { dateInputValue, formatDate, toTimestamp } from "@/lib/dates";
 import { expensesCol, membershipsCol, settlementsCol } from "@/lib/paths";
 import { formatINR, paiseToRupeeInput, parseRupeeInput, toPaise } from "@/lib/money";
@@ -40,8 +40,8 @@ interface Loaded {
 }
 
 export default function BalancesPage() {
-  const { user, profile } = useAuth();
-  const { tenantId, sideLabel } = useTenant();
+  const { user } = useAuth();
+  const { tenantId, side: mySide, sideLabel } = useTenant();
   const [settling, setSettling] = useState<Transfer | null>(null);
 
   const load = useCallback(async (): Promise<Loaded> => {
@@ -75,13 +75,6 @@ export default function BalancesPage() {
     for (const m of memberList) if (m.uid) map[m.uid] = m.side;
     return map;
   }, [memberList]);
-
-  // An admin login that isn't a member still maps to a person — memberFor().
-  const me = useMemo(
-    () => memberFor(memberList, user?.uid ?? "", profile?.displayName ?? ""),
-    [memberList, user?.uid, profile?.displayName],
-  );
-  const mySide = me?.side ?? null;
 
   // Same privacy rule as the Expenses list. `expenses`/`settlements` stay the
   // full lists, because the aggregate writer needs them.

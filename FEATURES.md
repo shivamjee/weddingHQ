@@ -253,7 +253,7 @@ Lands entirely on her budget, creates no debt. No special-casing needed.
 
 **An expense is private to one side unless both are part of it** (user decision, 2027-01-01).
 Someone sees an expense only if a person on their side paid for it or bears part of it. This
-applies to the couple and admins too, and the form says who will see it before saving. Budget
+applies to the couple and any admin who is a member; an admin who isn't a member sees everything, and the form says who will see it before saving. Budget
 totals deliberately still include everything, so the couple can see *how much* the other side spent
 in a category but not on what. It is a view filter (`isVisibleToSide()` in `src/lib/expenses.ts`),
 not a rules boundary: whoever saves recomputes both sides' totals from the full list.

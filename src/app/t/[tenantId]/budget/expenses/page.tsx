@@ -44,7 +44,7 @@ import {
   settlementsCol,
 } from "@/lib/paths";
 import { formatDate } from "@/lib/dates";
-import { expenseUids, isVisibleToSide, memberFor } from "@/lib/expenses";
+import { expenseUids, isVisibleToSide } from "@/lib/expenses";
 import { formatINR, toPaise } from "@/lib/money";
 import {
   EXPENSE_STATUSES,
@@ -78,8 +78,8 @@ interface Loaded {
 }
 
 export default function ExpensesPage() {
-  const { user, profile } = useAuth();
-  const { tenantId, canWrite, canInvite, sideLabel } = useTenant();
+  const { user } = useAuth();
+  const { tenantId, canWrite, canInvite, membership, side: mySide, sideLabel } = useTenant();
   const { categories, events, categoryById, eventById } = useConfig();
 
   const [mode, setMode] = useState<Mode>({ kind: "list" });
@@ -132,13 +132,6 @@ export default function ExpensesPage() {
     for (const m of memberList) if (m.uid) map[m.uid] = m.side;
     return map;
   }, [memberList]);
-
-  // An admin login that isn't a member still maps to a person — memberFor().
-  const me = useMemo(
-    () => memberFor(memberList, user?.uid ?? "", profile?.displayName ?? ""),
-    [memberList, user?.uid, profile?.displayName],
-  );
-  const mySide = me?.side ?? null;
 
   // What this person's side may SEE. `expenses` stays the full list, because
   // the aggregate writer needs it — see isVisibleToSide().
@@ -251,7 +244,7 @@ export default function ExpensesPage() {
           categories={categories}
           events={events}
           members={members}
-          currentUid={me?.uid ?? null}
+          currentUid={membership ? (user?.uid ?? null) : null}
           budgetAllocations={budgetAllocations}
           sideByUid={sideByUid}
           lastUsed={lastUsed}
@@ -278,7 +271,7 @@ export default function ExpensesPage() {
         }
       />
 
-      {loading ? null : mySide ? (
+      {mySide ? (
         <p className="rounded-2xl bg-stone-100 px-4 py-3 text-sm text-stone-600">
           <span className="font-medium text-stone-800">
             Private to {sideLabel(mySide)}&rsquo;s side.
@@ -291,7 +284,7 @@ export default function ExpensesPage() {
         <p className="rounded-2xl bg-stone-100 px-4 py-3 text-sm text-stone-600">
           <span className="font-medium text-stone-800">Expenses are private to each side.</span>{" "}
           The other side only sees one if it&rsquo;s split between both sides, or one side paid for
-          the other. You&rsquo;re signed in as an admin without a side, so you see all of them.
+          the other. You&rsquo;re signed in as an admin, so you see all of them.
         </p>
       )}
 
