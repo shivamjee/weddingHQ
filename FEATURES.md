@@ -151,6 +151,12 @@ conversion sounds more correct but means an expense's USD value differs by scree
 requires a rate on every record. A display-time toggle at the current rate is what's actually
 wanted here.
 
+**Entering an expense in dollars is the one exception** (user decision, 2027-01-01): the amount is
+converted to paise once, at save, and `amountPaise` is the only figure any total reads. The typed
+dollars and the rate used are kept as `usd: { cents, rate }`, purely so the record shows what was
+actually paid and can be edited as typed. The rate is pre-filled for the expense's date
+(frankfurter.dev, free, no key, `src/lib/usdRate.ts`) and editable.
+
 Rates are hand-editable by the couple. A daily auto-refresh can come later via the same Vercel
 Cron used for reminders (§9.2) — not needed for launch.
 
@@ -212,6 +218,7 @@ more of the accommodation and catering because of guest numbers.
 expenses/{expenseId}
   description     string
   amountPaise     number         // total
+  usd             { cents, rate } | null   // typed in dollars; a record only, see §1.4
   status          "estimated" | "committed" | "paid"    // see §2.3
   categoryId      string
   eventId         string | null  // null for non-event costs (invitations, jewellery)
@@ -243,6 +250,13 @@ the entire amount.
 
 Single-payer case: if Swara's side covers all guest accommodation, that's one share at 100%.
 Lands entirely on her budget, creates no debt. No special-casing needed.
+
+**An expense is private to one side unless both are part of it** (user decision, 2027-01-01).
+Someone sees an expense only if a person on their side paid for it or bears part of it. This
+applies to the couple and admins too, and the form says who will see it before saving. Budget
+totals deliberately still include everything, so the couple can see *how much* the other side spent
+in a category but not on what. It is a view filter (`isVisibleToSide()` in `src/lib/expenses.ts`),
+not a rules boundary: whoever saves recomputes both sides' totals from the full list.
 
 ### 2.3 The three states
 
@@ -285,6 +299,11 @@ owing.
 Then **simplify debts** before display — reduce to the minimum number of transfers rather than
 showing every pairwise relationship. Greedy (largest creditor against largest debtor, repeat) is
 correct enough at this scale. Render as plain sentences:
+
+**AS BUILT:** simplification runs *within* each side only. Debts between the sides are netted person
+to person, because simplifying everything together would route one side's private debt through the
+other. Each side sees its own debts plus the cross-side ones (`visibleTransfers()`); each person's
+overall net is unchanged.
 
 > Shivam → Swara's dad: ₹1,50,000   [Settle up]
 
@@ -385,7 +404,8 @@ The most repeated action in the app once spending starts. On a phone:
 - Status defaults to `estimated` during planning; make the three states a visible segmented
   control, not a buried dropdown.
 - Category and event as horizontal chip rows, not dropdowns.
-- Split defaults to the last-used mode; `paidBy` defaults to the current user.
+- Split defaults to one person, the current user (so a new expense is private to their side);
+  `paidBy` defaults to the current user too.
 - Remember and pre-select the last-used category and event.
 - Show the live budget impact as the amount is typed: *"Decor: ₹8.5L of ₹13L after this."*
 

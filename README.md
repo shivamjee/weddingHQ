@@ -25,7 +25,9 @@ everything up to actually spending money.
 - **Budget** tab: each side's total budget, per-category allocations (optionally broken down per
   event, e.g. "of Decor's ₹2L, ₹50k is Mehendi"), an allocation health bar with the unallocated
   remainder shown explicitly, and a side-by-side comparison chart that can group by category or by
-  event. Planning only — no expenses yet.
+  event.
+- **Expenses and balances** (under Budget): estimated, committed and paid costs, entered in rupees or
+  dollars, and who owes whom. An expense is private to one side unless both sides are part of it.
 - **Plan** tab: comparison tables (cards on mobile, a table on desktop, "highlight best"), open
   questions grouped by who to ask (filterable by status/category/event behind one drawer), and
   contacts with one-tap call / WhatsApp / email links (filterable by type/category/event).

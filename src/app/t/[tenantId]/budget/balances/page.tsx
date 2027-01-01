@@ -23,7 +23,7 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 import { tenantHref, useTenant } from "@/lib/tenants/TenantProvider";
 import { useLoader } from "@/lib/hooks/useLoader";
 import { writeExpenseAggregates } from "@/lib/aggregateWriter";
-import { balances, simplifyDebts, type Transfer } from "@/lib/expenses";
+import { isVisibleToSide, visibleTransfers, type Transfer } from "@/lib/expenses";
 import { dateInputValue, formatDate, toTimestamp } from "@/lib/dates";
 import { expensesCol, membershipsCol, settlementsCol } from "@/lib/paths";
 import { formatINR, paiseToRupeeInput, parseRupeeInput, toPaise } from "@/lib/money";
@@ -41,7 +41,7 @@ interface Loaded {
 
 export default function BalancesPage() {
   const { user } = useAuth();
-  const { tenantId } = useTenant();
+  const { tenantId, side: mySide, sideLabel } = useTenant();
   const [settling, setSettling] = useState<Transfer | null>(null);
 
   const load = useCallback(async (): Promise<Loaded> => {
@@ -76,8 +76,16 @@ export default function BalancesPage() {
     return map;
   }, [memberList]);
 
-  const net = useMemo(() => balances(expenses, settlements), [expenses, settlements]);
-  const transfers = useMemo(() => simplifyDebts(net), [net]);
+  // Same privacy rule as the Expenses list. `expenses`/`settlements` stay the
+  // full lists, because the aggregate writer needs them.
+  const transfers = useMemo(
+    () => visibleTransfers(expenses, settlements, sideByUid, mySide),
+    [expenses, settlements, sideByUid, mySide],
+  );
+  const settled = useMemo(
+    () => settlements.filter((s) => isVisibleToSide([s.fromUid, s.toUid], mySide, sideByUid)),
+    [settlements, mySide, sideByUid],
+  );
 
   const recordSettlement = useCallback(
     async (t: Transfer, dateText: string, method: string, note: string) => {
@@ -108,6 +116,13 @@ export default function BalancesPage() {
         title="Balances"
         subtitle="Who owes whom — never the same number as budget health."
       />
+
+      {mySide ? (
+        <p className="text-sm text-stone-500">
+          Shows debts within {sideLabel(mySide)}&rsquo;s side and between the two sides. Debts
+          within one side are private to it.
+        </p>
+      ) : null}
 
       <FormMessage error={error} />
 
@@ -148,11 +163,11 @@ export default function BalancesPage() {
         />
       ) : null}
 
-      {settlements.length > 0 ? (
+      {settled.length > 0 ? (
         <section className="flex flex-col gap-2">
           <h2 className="text-base font-semibold text-stone-800">Settled</h2>
           <ul className="flex flex-col gap-2">
-            {[...settlements]
+            {[...settled]
               .sort((a, b) => b.date.toMillis() - a.date.toMillis())
               .map((s) => (
                 <li

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  expenseUids,
+  isVisibleToSide,
+  visibleTransfers,
   balances,
   consumptionBySideCategory,
   expenseTotalsFrom,
@@ -199,5 +202,61 @@ describe("simplifyDebts", () => {
       expect(net[t.fromUid as keyof typeof net]).toBeLessThan(0);
       expect(net[t.toUid as keyof typeof net]).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("one side's expenses are private to it", () => {
+  const SIDES: Record<string, Side> = { shivam: "a", dad: "a", swara: "b", mum: "b" };
+  const paid = (paidBy: string, ...shares: [string, number][]) => ({
+    status: "paid" as const,
+    paidBy,
+    amountPaise: toPaise(shares.reduce((n, [, p]) => n + p, 0)),
+    shares: shares.map(([uid, p]) => ({ uid, amountPaise: toPaise(p) })),
+  });
+  const seen = (e: ReturnType<typeof paid>, side: Side | null) =>
+    isVisibleToSide(expenseUids(e), side, SIDES);
+
+  it("hides an unsplit expense, shows a split or paid-for-the-other-side one", () => {
+    expect(seen(paid("shivam", ["shivam", 100]), "a")).toBe(true);
+    expect(seen(paid("shivam", ["shivam", 100]), "b")).toBe(false);
+    expect(seen(paid("shivam", ["shivam", 50], ["swara", 50]), "b")).toBe(true);
+    expect(seen(paid("shivam", ["swara", 100]), "a")).toBe(true);
+    expect(seen(paid("shivam", ["shivam", 100], ["swara", 0]), "b")).toBe(false);
+  });
+
+  it("never hides from a viewer with no side, or when nobody's side is known", () => {
+    expect(seen(paid("shivam", ["shivam", 100]), null)).toBe(true);
+    expect(seen(paid("gone", ["gone", 100]), "b")).toBe(true);
+  });
+
+  const expenses = [
+    paid("shivam", ["dad", 100]), // private to a
+    paid("swara", ["shivam", 100]), // between the sides
+    paid("swara", ["mum", 70]), // private to b
+    paid("dad", ["swara", 30], ["shivam", 20], ["dad", 10]),
+  ];
+
+  it("never routes a private debt through the other side", () => {
+    expect(visibleTransfers(expenses, [], SIDES, "b")).toEqual([
+      { fromUid: "mum", toUid: "swara", amountPaise: 70 },
+      { fromUid: "shivam", toUid: "swara", amountPaise: 100 },
+      { fromUid: "swara", toUid: "dad", amountPaise: 30 },
+    ]);
+    expect(visibleTransfers(expenses, [], SIDES, "a")).toContainEqual({
+      fromUid: "dad",
+      toUid: "shivam",
+      amountPaise: 80,
+    });
+  });
+
+  it("keeps everyone's overall net equal to balances(), and settling clears it", () => {
+    const transfers = visibleTransfers(expenses, [], SIDES, null);
+    const net: Record<string, number> = { shivam: 0, dad: 0, swara: 0, mum: 0 };
+    for (const t of transfers) {
+      net[t.toUid] += t.amountPaise;
+      net[t.fromUid] -= t.amountPaise;
+    }
+    expect(net).toEqual(balances(expenses, []));
+    expect(visibleTransfers(expenses, transfers, SIDES, null)).toEqual([]);
   });
 });

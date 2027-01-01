@@ -3,13 +3,13 @@
 // The expense entry form — PHASE4.md §2.7, "the most repeated action in the
 // app once spending starts". Amount first with a numeric keypad and
 // autofocus, status a segmented control (never a dropdown), category/event as
-// chip rows, `paidBy` defaulting to the caller, last-used category/event/
-// split mode pre-selected, and the live budget impact as the amount is typed.
+// chip rows, `paidBy` and the split both defaulting to the caller alone (so a
+// new expense is private to their side), last-used category/event pre-selected, and the live budget impact as the amount is typed.
 //
 // Same "hand a draft back to the list screen, which owns the write and the
 // aggregate recompute" shape as HouseholdForm — one writer path.
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Timestamp } from "firebase/firestore";
 import {
   ChipRow,
@@ -23,8 +23,22 @@ import {
 import { SplitEditor } from "./SplitEditor";
 import { sumPaise } from "@/lib/budget";
 import { dateInputValue, toTimestamp } from "@/lib/dates";
-import { expenseTotalsFrom, projectedTotalPaise, splitShares, validateShares } from "@/lib/expenses";
-import { formatINR, paiseToRupeeInput, parseRupeeInput, toPaise } from "@/lib/money";
+import {
+  expenseTotalsFrom,
+  expenseUids,
+  isVisibleToSide,
+  projectedTotalPaise,
+  splitShares,
+  validateShares,
+} from "@/lib/expenses";
+import {
+  formatINR,
+  paiseToRupeeInput,
+  parseRupeeInput,
+  toPaise,
+  usdCentsToPaise,
+} from "@/lib/money";
+import { fetchUsdRate } from "@/lib/usdRate";
 import {
   EXPENSE_STATUSES,
   EXPENSE_STATUS_LABELS,
@@ -52,6 +66,8 @@ export function ExpenseForm({
   budgetAllocations,
   sideByUid,
   lastUsed,
+  mySide,
+  sideLabel,
   onSave,
   onCancel,
   onDelete,
@@ -66,15 +82,23 @@ export function ExpenseForm({
   currentUid: string;
   budgetAllocations: readonly BudgetAllocationWithId[];
   sideByUid: Record<string, Side>;
-  lastUsed: { categoryId: string | null; eventId: string | null; splitMode: SplitMode };
+  lastUsed: { categoryId: string | null; eventId: string | null };
+  mySide: Side | null;
+  sideLabel: (side: Side) => string;
   onSave: (draft: ExpenseDraft) => Promise<void>;
   onCancel: () => void;
   onDelete?: () => Promise<void>;
 }) {
   const [description, setDescription] = useState(existing?.description ?? "");
   const [amountText, setAmountText] = useState(
-    existing ? paiseToRupeeInput(toPaise(existing.amountPaise)) : "",
+    existing ? paiseToRupeeInput(toPaise(existing.usd?.cents ?? existing.amountPaise)) : "",
   );
+  const [currency, setCurrency] = useState<"INR" | "USD">(existing?.usd ? "USD" : "INR");
+  const [rateText, setRateText] = useState(existing?.usd ? String(existing.usd.rate) : "");
+  const [rateStatus, setRateStatus] = useState<"idle" | "loading" | "failed">("idle");
+  // Once a rate is typed (or was saved), a date change must not replace it.
+  const rateIsManual = useRef(Boolean(existing?.usd));
+  const rateRequest = useRef(0);
   const [status, setStatus] = useState<ExpenseStatus>(existing?.status ?? "estimated");
   const [categoryId, setCategoryId] = useState<string | null>(
     existing?.categoryId ?? lastUsed.categoryId ?? categories[0]?.id ?? null,
@@ -82,13 +106,9 @@ export function ExpenseForm({
   const [eventId, setEventId] = useState<string | null>(existing?.eventId ?? lastUsed.eventId ?? null);
   const [dateText, setDateText] = useState(dateInputValue(existing?.date ?? Timestamp.now()));
   const [paidBy, setPaidBy] = useState<string | null>(existing?.paidBy ?? currentUid);
-  const [splitMode, setSplitMode] = useState<SplitMode>(existing?.splitMode ?? lastUsed.splitMode);
+  const [splitMode, setSplitMode] = useState<SplitMode>(existing?.splitMode ?? "single");
   const [participantUids, setParticipantUids] = useState<string[]>(
-    existing
-      ? existing.shares.map((s) => s.uid)
-      : lastUsed.splitMode === "single"
-        ? [currentUid]
-        : members.map((m) => m.uid),
+    existing ? existing.shares.map((s) => s.uid) : [currentUid],
   );
   const [overrides, setOverrides] = useState<Record<string, number>>(
     existing && (existing.splitMode === "exact" || existing.splitMode === "percentage")
@@ -99,8 +119,10 @@ export function ExpenseForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const parsedAmount = parseRupeeInput(amountText);
-  const amountPaise = parsedAmount ?? toPaise(0);
+  // Dollars parse like rupees: both are hundredths of the unit typed.
+  const typedHundredths = parseRupeeInput(amountText.replace("$", "")) ?? toPaise(0);
+  const rate = /^\d+(\.\d+)?$/.test(rateText.trim()) ? Number(rateText) : 0;
+  const amountPaise = currency === "USD" ? usdCentsToPaise(typedHundredths, rate) : typedHundredths;
   const date = toTimestamp(dateText);
 
   const shares = useMemo(
@@ -131,6 +153,22 @@ export function ExpenseForm({
     }, 0);
   }, [otherExpenses, categoryId, eventId, status, shares, amountPaise, sideByUid]);
 
+  const involved = expenseUids({ paidBy: status === "estimated" ? null : paidBy, shares });
+  const seenByA = isVisibleToSide(involved, "a", sideByUid);
+  const seenByB = isVisibleToSide(involved, "b", sideByUid);
+  const onlySide: Side | null = seenByA === seenByB ? null : seenByA ? "a" : "b";
+
+  async function loadRate(forDate: string) {
+    if (rateIsManual.current) return;
+    const request = ++rateRequest.current;
+    setRateStatus("loading");
+    const found = await fetchUsdRate(forDate, dateInputValue(Timestamp.now()));
+    // A newer request, or a rate typed while this one was in flight, wins.
+    if (request !== rateRequest.current || rateIsManual.current) return;
+    if (found) setRateText(String(found));
+    setRateStatus(found ? "idle" : "failed");
+  }
+
   async function submit() {
     if (!description.trim() || !categoryId || !date || !sharesOk || busy) return;
     setBusy(true);
@@ -139,6 +177,7 @@ export function ExpenseForm({
       await onSave({
         description: description.trim(),
         amountPaise,
+        usd: currency === "USD" ? { cents: typedHundredths, rate } : null,
         status,
         categoryId,
         eventId: eventId ?? null,
@@ -182,7 +221,21 @@ export function ExpenseForm({
         {existing ? "Edit expense" : "Add an expense"}
       </h1>
 
-      <Field label="Amount, in rupees">
+      <ChipRow<"INR" | "USD">
+        label="Currency"
+        options={[
+          { value: "INR", label: "₹ Rupees" },
+          { value: "USD", label: "$ Dollars" },
+        ]}
+        value={currency}
+        onChange={(v) => {
+          if (!v) return;
+          setCurrency(v);
+          if (v === "USD") void loadRate(dateText);
+        }}
+      />
+
+      <Field label={currency === "USD" ? "Amount, in dollars" : "Amount, in rupees"}>
         <TextInput
           inputMode="decimal"
           autoFocus={!existing}
@@ -192,6 +245,37 @@ export function ExpenseForm({
           className="text-lg font-semibold"
         />
       </Field>
+
+      {currency === "USD" ? (
+        <>
+          <Field
+            label="Rupees per dollar"
+            hint={
+              rateStatus === "loading"
+                ? "Looking up the rate…"
+                : rateStatus === "failed"
+                  ? "Couldn't look up the rate. Type it in."
+                  : "The market rate for the date below. Change it to match what your bank charged."
+            }
+          >
+            <TextInput
+              inputMode="decimal"
+              value={rateText}
+              onChange={(e) => {
+                rateIsManual.current = true;
+                setRateStatus("idle");
+                setRateText(e.target.value);
+              }}
+            />
+          </Field>
+          {amountPaise > 0 ? (
+            <p className="text-sm text-stone-500">
+              Saved as{" "}
+              <span className="font-semibold text-stone-700">{formatINR(amountPaise)}</span>
+            </p>
+          ) : null}
+        </>
+      ) : null}
 
       <ChipRow<ExpenseStatus>
         label="Status"
@@ -234,7 +318,11 @@ export function ExpenseForm({
       />
 
       <Field label="Date">
-        <TextInput type="date" value={dateText} onChange={(e) => setDateText(e.target.value)} />
+        <TextInput type="date" value={dateText} onChange={(e) => {
+            setDateText(e.target.value);
+            if (currency === "USD") void loadRate(e.target.value);
+          }}
+        />
       </Field>
 
       {status !== "estimated" ? (
@@ -254,6 +342,9 @@ export function ExpenseForm({
         value={splitMode}
         onChange={(v) => {
           if (!v) return;
+          // "One person" starts as you; leaving it starts from everyone.
+          if (v === "single") setParticipantUids([currentUid]);
+          else if (splitMode === "single") setParticipantUids(members.map((m) => m.uid));
           setSplitMode(v);
           setOverrides({});
         }}
@@ -268,6 +359,16 @@ export function ExpenseForm({
         overrides={overrides}
         onOverridesChange={setOverrides}
       />
+
+      {mySide && amountPaise > 0 && involved.length > 0 ? (
+        <p className="rounded-xl bg-stone-100 px-3 py-2 text-sm text-stone-600">
+          {onlySide === null
+            ? "Both sides will see this expense."
+            : onlySide === mySide
+              ? `Only ${sideLabel(mySide)}'s side will see this expense.`
+              : `Only ${sideLabel(onlySide)}'s side will see this expense. It won't show in your list after you save.`}
+        </p>
+      ) : null}
 
       <Field label="Notes">
         <TextArea value={notes} onChange={(e) => setNotes(e.target.value)} />

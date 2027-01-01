@@ -125,3 +125,10 @@ export function convert(paise: Paise, rate: number, currency: DisplayCurrency = 
     maximumFractionDigits: 2,
   }).format(converted);
 }
+
+/** US cents at `rate` rupees per dollar, as paise. The hundredths cancel, so
+ *  there is exactly one rounding. Used when an expense is ENTERED in dollars;
+ *  the rupee amount is what gets stored and used in every total. */
+export function usdCentsToPaise(cents: number, rate: number): Paise {
+  return toPaise(Math.round(cents * rate));
+}

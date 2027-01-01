@@ -777,6 +777,14 @@ family on the profile or on Guests → Gifts; adding one more of a gift un-ticks
 exports a real `.xlsx` (`giftSheet()` + the dependency-free `src/lib/xlsx.ts`), family × gift, green =
 bought, with a "Still to buy" column.
 
+**Expenses private per side + dollar entry** (2027-01-01). Expenses and Balances show only what the
+viewer's side is part of (payer or share), couple and admins included; budget totals still include
+everything, by choice. A **view filter**, not rules: `writeExpenseAggregates()` needs the FULL list,
+so filter only what is rendered (`isVisibleToSide()`), never what is passed to the writer. Balances
+uses `visibleTransfers()`: simplified within a side, person-to-person across sides. New expenses
+default to one person, the current user. Dollar entry converts once at save; `Expense.usd` is a
+record only (`FEATURES.md` §1.4).
+
 **Phase 5.5 — Day-of (run sheets, today view, offline) is NEXT and NOT STARTED.** `PHASE5.md` Steps
 5–6 are the brief; its decision #3 pre-answers the offline question (`persistentLocalCache`).
 

@@ -44,6 +44,7 @@ import {
   settlementsCol,
 } from "@/lib/paths";
 import { formatDate } from "@/lib/dates";
+import { expenseUids, isVisibleToSide } from "@/lib/expenses";
 import { formatINR, toPaise } from "@/lib/money";
 import {
   EXPENSE_STATUSES,
@@ -54,7 +55,6 @@ import {
   type MembershipWithId,
   type SettlementWithId,
   type Side,
-  type SplitMode,
 } from "@/types";
 
 /** READ COST: this app tops out around 15 people making a few hundred
@@ -79,7 +79,7 @@ interface Loaded {
 
 export default function ExpensesPage() {
   const { user } = useAuth();
-  const { tenantId, canWrite, canInvite } = useTenant();
+  const { tenantId, canWrite, canInvite, side: mySide, sideLabel } = useTenant();
   const { categories, events, categoryById, eventById } = useConfig();
 
   const [mode, setMode] = useState<Mode>({ kind: "list" });
@@ -133,23 +133,29 @@ export default function ExpensesPage() {
     return map;
   }, [memberList]);
 
-  // Last-used category/event/split mode, pre-selected on a new expense
+  // What this person's side may SEE. `expenses` stays the full list, because
+  // the aggregate writer needs it — see isVisibleToSide().
+  const mine = useMemo(
+    () => expenses.filter((e) => isVisibleToSide(expenseUids(e), mySide, sideByUid)),
+    [expenses, mySide, sideByUid],
+  );
+
+  // Last-used category/event, pre-selected on a new expense
   // (§2.7) — derived from the most recently CREATED expense already in
   // memory, no separate persistence mechanism needed.
   const lastUsed = useMemo(() => {
-    const mostRecent = [...expenses].sort(
+    const mostRecent = [...mine].sort(
       (a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0),
     )[0];
     return {
       categoryId: mostRecent?.categoryId ?? null,
       eventId: mostRecent?.eventId ?? null,
-      splitMode: (mostRecent?.splitMode ?? "equal") as SplitMode,
     };
-  }, [expenses]);
+  }, [mine]);
 
   const visible = useMemo(
-    () => (statusFilter ? expenses.filter((e) => e.status === statusFilter) : expenses),
-    [expenses, statusFilter],
+    () => (statusFilter ? mine.filter((e) => e.status === statusFilter) : mine),
+    [mine, statusFilter],
   );
 
   const writeAggregate = useCallback(
@@ -242,6 +248,8 @@ export default function ExpensesPage() {
           budgetAllocations={budgetAllocations}
           sideByUid={sideByUid}
           lastUsed={lastUsed}
+          mySide={mySide}
+          sideLabel={sideLabel}
           onSave={(draft) => saveExpense(draft, editing)}
           onCancel={() => setMode({ kind: "list" })}
           onDelete={editing ? () => removeExpense(editing) : undefined}
@@ -262,6 +270,17 @@ export default function ExpensesPage() {
           ) : undefined
         }
       />
+
+      {mySide ? (
+        <p className="rounded-2xl bg-stone-100 px-4 py-3 text-sm text-stone-600">
+          <span className="font-medium text-stone-800">
+            Private to {sideLabel(mySide)}&rsquo;s side.
+          </span>{" "}
+          {sideLabel(mySide === "a" ? "b" : "a")}&rsquo;s side only sees an expense if it&rsquo;s
+          split between both sides, or one side paid for the other. Budget totals still include
+          everything.
+        </p>
+      ) : null}
 
       <FormMessage error={error} />
 
@@ -299,11 +318,11 @@ export default function ExpensesPage() {
       ) : visible.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-stone-300 px-4 py-8 text-center">
           <p className="text-sm text-stone-500">
-            {expenses.length === 0
+            {mine.length === 0
               ? "Nothing recorded yet. A deposit, a quote, a payment — whatever's actually moving."
               : "Nothing matches that filter."}
           </p>
-          {canWrite && expenses.length === 0 ? (
+          {canWrite && mine.length === 0 ? (
             <PrimaryButton className="mt-4" onClick={() => setMode({ kind: "form" })}>
               Add the first expense
             </PrimaryButton>

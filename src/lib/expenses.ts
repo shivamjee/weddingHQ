@@ -314,3 +314,91 @@ export function simplifyDebts(net: Readonly<Record<string, Paise>>): Transfer[] 
   }
   return transfers;
 }
+
+// ---------------------------------------------------------------------------
+// Who sees what — an expense is private to the side it belongs to
+// ---------------------------------------------------------------------------
+
+/** Everyone an expense touches: whoever paid, plus whoever bears part of it. */
+export function expenseUids(e: Pick<Expense, "paidBy" | "shares">): string[] {
+  const bearers = e.shares.filter((s) => s.amountPaise > 0).map((s) => s.uid);
+  return e.paidBy ? [e.paidBy, ...bearers] : bearers;
+}
+
+/**
+ * True when `viewer`'s side is one of the sides these people belong to. Used
+ * for expenses, debts and settlements alike, and applies to the couple too.
+ *
+ * SECURITY: a VIEW FILTER, not a rules boundary — firestore.rules still lets
+ * any member read every expense. It has to: whoever saves recomputes both
+ * sides' totals from the FULL list (src/lib/aggregateWriter.ts). So filter
+ * only what is rendered; never pass a filtered list to the aggregate writer.
+ *
+ * Shown to everyone when there is no viewer side (an admin who isn't a member)
+ * or no known side (only removed members), so nothing becomes unreachable.
+ */
+export function isVisibleToSide(
+  uids: readonly string[],
+  viewer: Side | null,
+  sideByUid: Record<string, Side>,
+): boolean {
+  if (!viewer) return true;
+  const sides = uids.map((uid) => sideByUid[uid]).filter(Boolean);
+  return sides.length === 0 || sides.includes(viewer);
+}
+
+/**
+ * The transfers `viewer`'s side may see. Debts inside a side are simplified
+ * among that side only; debts between the sides are netted person-to-person
+ * and never simplified across. Simplifying everything together would route one
+ * side's private debt through the other ("Dad pays Swara" for money Dad owes
+ * Shivam). Each person's overall net still equals `balances()`.
+ *
+ * A transfer always stays in the ledger its settlement will land in, so
+ * settling exactly what is shown clears it.
+ */
+export function visibleTransfers(
+  expenses: readonly ExpenseForBalances[],
+  settlements: readonly SettlementForBalances[],
+  sideByUid: Record<string, Side>,
+  viewer: Side | null,
+): Transfer[] {
+  const within = new Map<string, Record<string, number>>();
+  const cross = new Map<string, number>(); // "x|y" (x < y) → paise x owes y
+
+  const owe = (debtor: string, creditor: string, paise: number) => {
+    if (debtor === creditor || !isVisibleToSide([debtor, creditor], viewer, sideByUid)) return;
+    const side = sideByUid[debtor];
+    if (side === sideByUid[creditor]) {
+      const net = within.get(side) ?? {};
+      net[debtor] = (net[debtor] ?? 0) - paise;
+      net[creditor] = (net[creditor] ?? 0) + paise;
+      within.set(side, net);
+    } else {
+      const forward = debtor < creditor;
+      const key = forward ? `${debtor}|${creditor}` : `${creditor}|${debtor}`;
+      cross.set(key, (cross.get(key) ?? 0) + (forward ? paise : -paise));
+    }
+  };
+
+  for (const e of expenses) {
+    if (e.status !== "paid" || !e.paidBy) continue;
+    for (const s of e.shares) owe(s.uid, e.paidBy, s.amountPaise);
+  }
+  // Money sent is owed back until it cancels the debt it was settling.
+  for (const s of settlements) owe(s.toUid, s.fromUid, s.amountPaise);
+
+  const transfers = [...within.values()].flatMap((net) =>
+    simplifyDebts(net as Record<string, Paise>),
+  );
+  for (const [key, paise] of cross) {
+    if (paise === 0) continue;
+    const [x, y] = key.split("|");
+    transfers.push({
+      fromUid: paise > 0 ? x : y,
+      toUid: paise > 0 ? y : x,
+      amountPaise: toPaise(Math.abs(paise)),
+    });
+  }
+  return transfers;
+}

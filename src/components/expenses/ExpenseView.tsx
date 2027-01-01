@@ -55,6 +55,12 @@ export function ExpenseView({
         <p className="text-2xl font-semibold text-stone-800">
           {formatINR(toPaise(expense.amountPaise))}
         </p>
+        {expense.usd ? (
+          <p className="text-sm text-stone-500">
+            ${(expense.usd.cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })} at ₹
+            {expense.usd.rate} per dollar
+          </p>
+        ) : null}
       </div>
 
       <dl className="flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-4">

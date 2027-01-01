@@ -49,6 +49,10 @@ export interface Share {
 export interface Expense {
   description: string;
   amountPaise: Paise; // total
+  /** Set when the amount was typed in dollars: what was typed, and the rupees-
+   *  per-dollar rate used. A record only — `amountPaise` is the real amount and
+   *  the only one any total reads. Absent on older documents. */
+  usd?: { cents: number; rate: number } | null;
   status: ExpenseStatus;
   categoryId: string;
   eventId: string | null; // null for non-event costs (invitations, jewellery)

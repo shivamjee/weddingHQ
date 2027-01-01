@@ -7,6 +7,7 @@ import {
   convert,
   parseRupeeInput,
   paiseToRupeeInput,
+  usdCentsToPaise,
 } from "./money";
 
 describe("toPaise", () => {
@@ -140,5 +141,13 @@ describe("convert — display currency at render time", () => {
   });
   it("EUR formats with the euro symbol", () => {
     expect(convert(toPaise(1000000), 0.011, "EUR")).toBe("€110.00");
+  });
+});
+
+describe("usdCentsToPaise", () => {
+  it("converts typed dollars to whole paise", () => {
+    expect(usdCentsToPaise(12000, 93.53)).toBe(1122360); // $120 → ₹11,223.60
+    expect(usdCentsToPaise(1999, 93.53)).toBe(186966); // rounds once
+    expect(usdCentsToPaise(0, 93.53)).toBe(0);
   });
 });
