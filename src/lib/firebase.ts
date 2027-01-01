@@ -75,5 +75,9 @@ export const db = (() => {
 
 // Shared Google provider instance for sign-in (Phase 1 Step 4).
 export const googleProvider = new GoogleAuthProvider();
+// Always show Google's account picker. Without this, signing out and back in
+// silently reuses the last Google account, so nobody can switch accounts —
+// worst in the installed iPhone app, which has no browser to sign out of Google in.
+googleProvider.setCustomParameters({ prompt: "select_account" });
 
 export default app;
