@@ -79,7 +79,9 @@ export function ExpenseForm({
   categories: readonly CategoryWithId[];
   events: readonly EventWithId[];
   members: readonly { uid: string; label: string }[];
-  currentUid: string;
+  /** The member this user is, or null if unknown — then nobody is pre-selected
+   *  and Save waits for a pick, rather than charging someone with no side. */
+  currentUid: string | null;
   budgetAllocations: readonly BudgetAllocationWithId[];
   sideByUid: Record<string, Side>;
   lastUsed: { categoryId: string | null; eventId: string | null };
@@ -108,7 +110,7 @@ export function ExpenseForm({
   const [paidBy, setPaidBy] = useState<string | null>(existing?.paidBy ?? currentUid);
   const [splitMode, setSplitMode] = useState<SplitMode>(existing?.splitMode ?? "single");
   const [participantUids, setParticipantUids] = useState<string[]>(
-    existing ? existing.shares.map((s) => s.uid) : [currentUid],
+    existing ? existing.shares.map((s) => s.uid) : currentUid ? [currentUid] : [],
   );
   const [overrides, setOverrides] = useState<Record<string, number>>(
     existing && (existing.splitMode === "exact" || existing.splitMode === "percentage")
@@ -343,7 +345,7 @@ export function ExpenseForm({
         onChange={(v) => {
           if (!v) return;
           // "One person" starts as you; leaving it starts from everyone.
-          if (v === "single") setParticipantUids([currentUid]);
+          if (v === "single") setParticipantUids(currentUid ? [currentUid] : []);
           else if (splitMode === "single") setParticipantUids(members.map((m) => m.uid));
           setSplitMode(v);
           setOverrides({});

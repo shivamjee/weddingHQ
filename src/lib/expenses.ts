@@ -402,3 +402,26 @@ export function visibleTransfers(
   }
   return transfers;
 }
+
+/**
+ * Which person in the wedding the signed-in user is. Normally the member with
+ * their uid. A global admin can open a wedding on a login that was never
+ * invited to it; they have no side and no name in the list, so fall back to
+ * the one member sharing their first name. Null when that is ambiguous —
+ * nothing is then pre-selected and a person has to be picked.
+ *
+ * Only ever decides defaults and the view filter above, never access.
+ */
+export function memberFor<M extends { uid: string | null; displayName: string | null }>(
+  members: readonly M[],
+  uid: string,
+  displayName: string,
+): (M & { uid: string }) | null {
+  const signedIn = members.filter((m): m is M & { uid: string } => Boolean(m.uid));
+  const own = signedIn.find((m) => m.uid === uid);
+  if (own) return own;
+  const first = (name: string | null) => (name ?? "").trim().split(/\s+/)[0].toLowerCase();
+  const wanted = first(displayName);
+  const matches = wanted ? signedIn.filter((m) => first(m.displayName) === wanted) : [];
+  return matches.length === 1 ? matches[0] : null;
+}

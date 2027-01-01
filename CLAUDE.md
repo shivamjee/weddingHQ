@@ -782,7 +782,8 @@ viewer's side is part of (payer or share), couple and admins included; budget to
 everything, by choice. A **view filter**, not rules: `writeExpenseAggregates()` needs the FULL list,
 so filter only what is rendered (`isVisibleToSide()`), never what is passed to the writer. Balances
 uses `visibleTransfers()`: simplified within a side, person-to-person across sides. New expenses
-default to one person, the current user. Dollar entry converts once at save; `Expense.usd` is a
+default to one person, the current user. An admin login that isn't a member is matched to the
+member with the same first name (`memberFor()`); no match means nobody is pre-selected. Dollar entry converts once at save; `Expense.usd` is a
 record only (`FEATURES.md` §1.4).
 
 **Phase 5.5 — Day-of (run sheets, today view, offline) is NEXT and NOT STARTED.** `PHASE5.md` Steps

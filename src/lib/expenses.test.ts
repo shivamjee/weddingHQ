@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   expenseUids,
   isVisibleToSide,
+  memberFor,
   visibleTransfers,
   balances,
   consumptionBySideCategory,
@@ -258,5 +259,22 @@ describe("one side's expenses are private to it", () => {
     }
     expect(net).toEqual(balances(expenses, []));
     expect(visibleTransfers(expenses, transfers, SIDES, null)).toEqual([]);
+  });
+});
+
+describe("memberFor", () => {
+  const members = [
+    { uid: "u1", displayName: "Shivam Jee" },
+    { uid: "u2", displayName: "Swara Singh" },
+    { uid: null, displayName: "Asha Jee" }, // invited, never signed in
+  ];
+  it("prefers the member's own login, then a unique first name", () => {
+    expect(memberFor(members, "u2", "Shivam Jee")?.uid).toBe("u2");
+    expect(memberFor(members, "admin", "shivam")?.uid).toBe("u1");
+  });
+  it("refuses to guess", () => {
+    expect(memberFor(members, "admin", "")).toBeNull();
+    expect(memberFor(members, "admin", "Asha")).toBeNull();
+    expect(memberFor([...members, { uid: "u3", displayName: "Shivam K" }], "admin", "Shivam")).toBeNull();
   });
 });
